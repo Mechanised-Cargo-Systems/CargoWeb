@@ -1,0 +1,184 @@
+@import "tailwindcss";
+
+/*
+ * Theme switching. The colour tokens below change per [data-theme] (set on <html>
+ * before first paint by the inline script in layout.tsx), and Tailwind's colour
+ * utilities (bg-surface, text-ink, border-line, ...) point at those variables via
+ * @theme inline — so almost nothing needs a `dark:` variant. It's still defined for
+ * the rare case something needs a theme-specific override.
+ */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Design tokens — values from the approved design spec. Don't hand-tune ad hoc;
+   change the theme by editing the two blocks below. */
+:root,
+[data-theme="light"] {
+  --bg: #f6f5f4;
+  --surface: #ffffff;
+  --ink: #121110;
+  --mute: #67625e;
+  --line: rgba(18, 17, 16, 0.12);
+  --hair: #d9d6d3;
+  --red: #c8231a;
+  --redink: #a81b14;
+  --wash: #fbebea;
+  --wash2: #f6d2cf;
+  --sunk: #eceae8;
+  --glow: rgba(200, 35, 26, 0.2);
+  /* Higher opacity than the original spec's .78 — at .78, page content can bleed
+     through legibly behind the nav pill. Still translucent/blurred, just not see-through. */
+  --navbg: rgba(255, 255, 255, 0.94);
+}
+
+[data-theme="dark"] {
+  --bg: #0a0a09;
+  --surface: #151312;
+  --ink: #f6f5f4;
+  --mute: #a09b96;
+  --line: rgba(246, 245, 244, 0.14);
+  --hair: #302d2a;
+  --red: #d92d22;
+  --redink: #f08a83;
+  --wash: #2a0f0d;
+  --wash2: #3a0907;
+  --sunk: #1e1c1a;
+  --glow: rgba(217, 45, 34, 0.28);
+  --navbg: rgba(21, 19, 18, 0.94);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-mute: var(--mute);
+  --color-line: var(--line);
+  --color-hair: var(--hair);
+  --color-red: var(--red);
+  --color-redink: var(--redink);
+  --color-wash: var(--wash);
+  --color-wash2: var(--wash2);
+  --color-sunk: var(--sunk);
+  --color-glow: var(--glow);
+  --color-navbg: var(--navbg);
+
+  /* next/font injects --font-archivo / --font-plex on <html> (see layout.tsx) */
+  --font-sans: var(--font-archivo), Archivo, sans-serif;
+  --font-mono: var(--font-plex), "IBM Plex Mono", monospace;
+}
+
+@theme {
+  /* Radius scale: 12 controls / 16 buttons / 20 inputs / 24 small cards / 28 cards / 32 panels */
+  --radius-control: 12px;
+  --radius-button: 16px;
+  --radius-input: 20px;
+  --radius-card-sm: 24px;
+  --radius-card: 28px;
+  --radius-panel: 32px;
+  --radius-pill: 999px;
+
+  /* Motion */
+  --ease-spring: cubic-bezier(0.3, 1.3, 0.5, 1);
+  --ease-pill: cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  --ease-lift: cubic-bezier(0.25, 0.1, 0.25, 1);
+
+  /* Layout */
+  --container-content: 1200px;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    /* Preflight sets 1.5; the design relies on each element's own line-height,
+       falling back to the font's natural one. */
+    line-height: normal;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-archivo), Archivo, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  svg {
+    max-width: 100%;
+  }
+
+  /* Preflight tints placeholders at 50% of the text colour; keep the browser's own neutral
+     grey instead so placeholders are one consistent colour in both themes. */
+  ::placeholder {
+    color: #757575;
+    opacity: 1;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--red);
+    outline-offset: 2px;
+  }
+}
+
+/* Shared keyframes — used via animate-[name_duration_...] utilities. */
+@keyframes mcsIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes mcsPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(217, 45, 34, 0.55);
+  }
+  100% {
+    box-shadow: 0 0 0 10px rgba(217, 45, 34, 0);
+  }
+}
+
+/* "Alive background" motion for AnimatedField — slow and small-amplitude by design. */
+@keyframes mcsDriftGlow {
+  0%,
+  100% {
+    transform: translate(-50%, 0) scale(1);
+  }
+  50% {
+    transform: translate(-47%, 3%) scale(1.06);
+  }
+}
+
+@keyframes mcsFloatBlob {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  33% {
+    transform: translate(4%, -5%) scale(1.1);
+  }
+  66% {
+    transform: translate(-3%, 4%) scale(0.94);
+  }
+}
+
+@keyframes mcsDriftGrid {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 52px 52px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
