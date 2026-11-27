@@ -118,6 +118,38 @@ const CARGO_MULTIPLIER: Record<CargoType, number> = {
   hazardous: 1.5,
 };
 
+/**
+ * EAC Common External Tariff duty bands. The user picks the band matching
+ * their goods; the real rate always comes from the HS classification that
+ * the clearing team confirms.
+ */
+export const DUTY_BANDS = [
+  { value: 0, label: "Raw materials / capital goods — 0%" },
+  { value: 10, label: "Intermediate goods — 10%" },
+  { value: 25, label: "Finished goods — 25%" },
+  { value: 35, label: "Sensitive items — 35%" },
+] as const;
+
+export type DutyBand = (typeof DUTY_BANDS)[number]["value"];
+
+// Tanzania import-tax parameters (mainland). RDL has been reported at both
+// 1.5% and 2% — we use 1.5% and label everything indicative; Zanzibar VAT is
+// 15%. Sources: TRA tax guide, EAC CET schedule.
+const VAT_RATE = 0.18;
+const RDL_RATE = 0.015;
+const CUSTOMS_PROCESSING_RATE = 0.006;
+const WHARFAGE_RATE = 0.015;
+
+/** Flat local-charge bands (USD) per mode: port/terminal handling and clearance agency. */
+const LOCAL_CHARGES: Record<FreightMode, { handlingLow: number; handlingHigh: number }> = {
+  sea: { handlingLow: 180, handlingHigh: 340 },
+  air: { handlingLow: 90, handlingHigh: 190 },
+  road: { handlingLow: 60, handlingHigh: 140 },
+};
+
+const CLEARANCE_FEE_LOW = 150;
+const CLEARANCE_FEE_HIGH = 260;
+
 export interface QuoteInput {
   laneId: string;
   mode: FreightMode;
@@ -126,16 +158,37 @@ export interface QuoteInput {
   weightKg?: number;
   /** Required for sea — volume in cubic metres. */
   volumeCbm?: number;
+  /** Optional CIF-ish cargo value in USD — unlocks the duty/VAT estimate. */
+  cargoValueUsd?: number;
+  /** EAC CET duty band, used only when cargoValueUsd is given. */
+  dutyBand?: DutyBand;
+}
+
+export interface QuoteLine {
+  id: string;
+  label: string;
+  lowUsd: number;
+  highUsd: number;
+  note?: string;
 }
 
 export interface QuoteResult {
   lane: { id: string; label: string; region: string };
   mode: FreightMode;
   cargoType: CargoType;
+  /** Freight-only range (kept for backwards compatibility with existing UI). */
   costLowUsd: number;
   costHighUsd: number;
   transitDaysLow: number;
   transitDaysHigh: number;
+  /** Itemised freight + local charges. */
+  lines: QuoteLine[];
+  /** Government taxes/levies — only when a cargo value was provided. */
+  taxes: QuoteLine[] | null;
+  dutyBand: DutyBand | null;
+  cargoValueUsd: number | null;
+  totalLowUsd: number;
+  totalHighUsd: number;
 }
 
 export type QuoteError = { field: string; message: string };
@@ -150,7 +203,7 @@ export function estimateShipment(input: QuoteInput): QuoteResult | { error: Quot
   }
 
   const quantity = input.mode === "sea" ? input.volumeCbm : input.weightKg;
-  if (!quantity || quantity <= 0) {
+  if (!quantity || quantity <= 0 || !Number.isFinite(quantity)) {
     return {
       error: {
         field: input.mode === "sea" ? "volumeCbm" : "weightKg",
@@ -158,17 +211,81 @@ export function estimateShipment(input: QuoteInput): QuoteResult | { error: Quot
       },
     };
   }
+  if (input.cargoValueUsd !== undefined && (!Number.isFinite(input.cargoValueUsd) || input.cargoValueUsd < 0)) {
+    return { error: { field: "cargoValueUsd", message: "Enter a cargo value of 0 or more." } };
+  }
 
   const cargoMultiplier = CARGO_MULTIPLIER[input.cargoType];
   const rawCost = (laneMode.baseFeeUsd + laneMode.unitRateUsd * quantity) * cargoMultiplier;
+  const freightLow = Math.round(rawCost * 0.92);
+  const freightHigh = Math.round(rawCost * 1.3);
+
+  const local = LOCAL_CHARGES[input.mode];
+  const lines: QuoteLine[] = [
+    {
+      id: "freight",
+      label: `International ${input.mode} freight`,
+      lowUsd: freightLow,
+      highUsd: freightHigh,
+    },
+    {
+      id: "handling",
+      label: input.mode === "sea" ? "Port & terminal handling" : input.mode === "air" ? "Airport terminal handling" : "Border & terminal handling",
+      lowUsd: local.handlingLow,
+      highUsd: local.handlingHigh,
+    },
+    {
+      id: "clearance",
+      label: "Customs clearance & agency fee",
+      lowUsd: CLEARANCE_FEE_LOW,
+      highUsd: CLEARANCE_FEE_HIGH,
+    },
+  ];
+
+  // Tax estimate — only meaningful with a declared cargo value. CIF is
+  // approximated as cargo value + mid-range freight.
+  const value = input.cargoValueUsd && input.cargoValueUsd > 0 ? input.cargoValueUsd : null;
+  const dutyBand: DutyBand = input.dutyBand ?? 25;
+  let taxes: QuoteLine[] | null = null;
+
+  if (value !== null) {
+    const cif = value + (freightLow + freightHigh) / 2;
+    const duty = cif * (dutyBand / 100);
+    const rdl = cif * RDL_RATE;
+    const processing = cif * CUSTOMS_PROCESSING_RATE;
+    const wharfage = input.mode === "sea" ? cif * WHARFAGE_RATE : 0;
+    // VAT applies on CIF + duty + levies.
+    const vat = (cif + duty + rdl) * VAT_RATE;
+    const round = (n: number) => Math.round(n);
+
+    taxes = [
+      { id: "duty", label: `Import duty (${dutyBand}% of CIF)`, lowUsd: round(duty), highUsd: round(duty) },
+      { id: "vat", label: "VAT (18% of CIF + duty + levies)", lowUsd: round(vat), highUsd: round(vat), note: "15% in Zanzibar" },
+      { id: "rdl", label: "Railway Development Levy (1.5% of CIF)", lowUsd: round(rdl), highUsd: round(rdl) },
+      { id: "processing", label: "Customs processing fee (0.6% of CIF)", lowUsd: round(processing), highUsd: round(processing) },
+      ...(wharfage > 0
+        ? [{ id: "wharfage", label: "Wharfage (1.5% of CIF)", lowUsd: round(wharfage), highUsd: round(wharfage) }]
+        : []),
+    ];
+  }
+
+  const sum = (items: QuoteLine[], key: "lowUsd" | "highUsd") => items.reduce((acc, item) => acc + item[key], 0);
+  const totalLowUsd = sum(lines, "lowUsd") + (taxes ? sum(taxes, "lowUsd") : 0);
+  const totalHighUsd = sum(lines, "highUsd") + (taxes ? sum(taxes, "highUsd") : 0);
 
   return {
     lane: { id: lane.id, label: lane.label, region: lane.region },
     mode: input.mode,
     cargoType: input.cargoType,
-    costLowUsd: Math.round(rawCost * 0.92),
-    costHighUsd: Math.round(rawCost * 1.3),
+    costLowUsd: freightLow,
+    costHighUsd: freightHigh,
     transitDaysLow: laneMode.transitDaysLow,
     transitDaysHigh: laneMode.transitDaysHigh,
+    lines,
+    taxes,
+    dutyBand: value !== null ? dutyBand : null,
+    cargoValueUsd: value,
+    totalLowUsd,
+    totalHighUsd,
   };
 }

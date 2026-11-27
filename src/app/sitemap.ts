@@ -11,14 +11,20 @@ const PRIORITY: Record<string, number> = {
   "/resources": 0.6,
   "/contact": 0.6,
   "/network": 0.5,
-  "/portal": 0.4,
+  "/terms": 0.3,
+  "/privacy": 0.3,
 };
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const paths = ["", "/company", "/solutions", "/tracking", "/quote", "/resources", "/network", "/contact", "/portal"];
+  // One build-time timestamp for every static route — stable across the whole
+  // sitemap, instead of each entry picking up a fractionally later Date.
+  const now = new Date();
+  // /portal is intentionally excluded — robots.ts disallows it and the page
+  // itself ships `robots: { index: false }` until the portal ships.
+  const paths = ["", "/company", "/solutions", "/tracking", "/quote", "/resources", "/network", "/contact", "/terms", "/privacy"];
   const staticRoutes: MetadataRoute.Sitemap = paths.map((path) => ({
     url: `${baseURL}${path}`,
-    lastModified: new Date(),
+    lastModified: now,
     changeFrequency: path === "" ? "weekly" : "monthly",
     priority: PRIORITY[path] ?? 0.5,
   }));

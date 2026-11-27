@@ -2,9 +2,13 @@
 // separate from lib/utils.ts because that file imports Node's `fs`/`path`
 // and must never be reachable from a "use client" component's bundle.
 
-export type FreightMode = "sea" | "air" | "road";
-export type CargoType = "general" | "personalEffects" | "vehicle" | "perishable" | "hazardous";
-export type ShipmentDirection = "import" | "export";
+export const FREIGHT_MODES = ["sea", "air", "road"] as const;
+export const CARGO_TYPES = ["general", "personalEffects", "vehicle", "perishable", "hazardous"] as const;
+export const SHIPMENT_DIRECTIONS = ["import", "export"] as const;
+
+export type FreightMode = (typeof FREIGHT_MODES)[number];
+export type CargoType = (typeof CARGO_TYPES)[number];
+export type ShipmentDirection = (typeof SHIPMENT_DIRECTIONS)[number];
 
 export const MODE_LABELS: Record<FreightMode, string> = {
   sea: "Sea freight",

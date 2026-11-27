@@ -163,65 +163,11 @@ export function ContainerIcon(props: IconProps) {
   );
 }
 
-export function ShipIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M2 20a2.4 2.4 0 0 0 4 0 2.4 2.4 0 0 1 4 0 2.4 2.4 0 0 0 4 0 2.4 2.4 0 0 1 4 0 2.4 2.4 0 0 0 4 0" />
-      <path d="M4 15l1-8h2l1-3h8l1 3h2l1 8M6 7h12" />
-    </Icon>
-  );
-}
-
-export function WarehouseIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M3 21V10l9-6 9 6v11" />
-      <path d="M5 21v-8h14v8M9 21v-5h6v5" />
-    </Icon>
-  );
-}
-
-export function FlagIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M5 21V4" />
-      <path d="M5 4h13l-3 4 3 4H5" />
-    </Icon>
-  );
-}
-
 export function GlobeIcon(props: IconProps) {
   return (
     <Icon {...props}>
       <circle cx="12" cy="12" r="9" />
       <path d="M3 12h18M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18Z" />
-    </Icon>
-  );
-}
-
-export function MapPinIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" />
-      <circle cx="12" cy="10" r="3" />
-    </Icon>
-  );
-}
-
-export function CalendarIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <rect x="3" y="5" width="18" height="16" rx="2" />
-      <path d="M16 3v4M8 3v4M3 10h18" />
-    </Icon>
-  );
-}
-
-export function ClockIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3 3" />
     </Icon>
   );
 }
@@ -235,36 +181,11 @@ export function MailIcon(props: IconProps) {
   );
 }
 
-export function AlertIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M10.3 3.6 2.7 17a2 2 0 0 0 1.8 3h15a2 2 0 0 0 1.8-3L13.7 3.6a2 2 0 0 0-3.4 0Z" />
-      <path d="M12 9v4M12 17h.01" />
-    </Icon>
-  );
-}
-
-export function CloudOffIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M17 18a4 4 0 0 0 .9-7.9M7 8.8A5 5 0 0 0 8 18h9M3 3l18 18" />
-    </Icon>
-  );
-}
-
 export function TableIcon(props: IconProps) {
   return (
     <Icon {...props}>
       <rect x="3" y="4" width="18" height="16" rx="2" />
       <path d="M3 9h18M9 9v11" />
-    </Icon>
-  );
-}
-
-export function ListIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
     </Icon>
   );
 }
@@ -299,6 +220,69 @@ export function UserIcon(props: IconProps) {
     <Icon {...props}>
       <circle cx="12" cy="8" r="4" />
       <path d="M4 21a8 8 0 0 1 16 0" />
+    </Icon>
+  );
+}
+
+// --- Portal nav icons (added in Chunk 3) ---
+
+export function BellIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+      <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+    </Icon>
+  );
+}
+
+export function FolderIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 4h5l2 3h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" />
+    </Icon>
+  );
+}
+
+export function ToolsIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M14.7 6.3a4.5 4.5 0 0 0 6 6L17 16l4 4-3 3-4-4-3.7 3.7a4.5 4.5 0 0 1-6-6L8 13 4 9l3-3 4 4z" />
+    </Icon>
+  );
+}
+
+export function SettingsIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09A1.65 1.65 0 0 0 15 4.6a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+    </Icon>
+  );
+}
+
+export function LogOutIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <path d="M16 17l5-5-5-5M21 12H9" />
+    </Icon>
+  );
+}
+
+export function MegaphoneIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3 11v2a2 2 0 0 0 2 2h2v4l6-4h4a2 2 0 0 0 2-2v-4a2 2 0 0 0-2-2h-4L7 9H5a2 2 0 0 0-2 2z" />
+    </Icon>
+  );
+}
+
+export function CommandIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M6 9V6a3 3 0 1 1 6 0v12a3 3 0 1 1-6 0v-3" />
+      <path d="M18 9V6a3 3 0 1 0-6 0v12a3 3 0 1 0 6 0v-3" />
+      <path d="M6 9h12M6 15h12" />
     </Icon>
   );
 }

@@ -1,48 +1,31 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sendEmail, isEmailConfigured } from "@/lib/email";
 import { company } from "@/content/site";
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-interface ContactBody {
-  name?: unknown;
-  email?: unknown;
-  topic?: unknown;
-  message?: unknown;
-}
-
-function str(value: unknown): string {
-  return typeof value === "string" ? value.trim() : "";
-}
+import { str, isValidEmail, fieldError, readJsonBody, LIMITS } from "@/lib/apiValidation";
 
 export async function POST(request: NextRequest) {
   if (!isEmailConfigured()) {
-    return NextResponse.json(
-      { error: { field: "message", message: "The contact form isn't configured yet. Set RESEND_API_KEY." } },
-      { status: 503 },
-    );
+    return fieldError("message", "The contact form isn't configured yet. Set MAILTRAP_TOKEN.", 503);
   }
 
-  let body: ContactBody;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: { field: "body", message: "Request body must be JSON." } }, { status: 400 });
+  const body = await readJsonBody(request);
+  if (!body) {
+    return fieldError("body", "Request body must be JSON.", 400);
   }
 
-  const name = str(body.name);
-  const email = str(body.email);
-  const topic = str(body.topic) || "General";
-  const message = str(body.message);
+  const name = str(body.name, LIMITS.name);
+  const email = str(body.email, LIMITS.email);
+  const topic = str(body.topic, LIMITS.topic) || "General";
+  const message = str(body.message, LIMITS.message);
 
   if (!name) {
-    return NextResponse.json({ error: { field: "name", message: "Enter your name." } }, { status: 422 });
+    return fieldError("name", "Enter your name.", 422);
   }
-  if (!email || !EMAIL_RE.test(email)) {
-    return NextResponse.json({ error: { field: "email", message: "Enter a valid email address." } }, { status: 422 });
+  if (!email || !isValidEmail(email)) {
+    return fieldError("email", "Enter a valid email address.", 422);
   }
   if (!message) {
-    return NextResponse.json({ error: { field: "message", message: "Enter a message." } }, { status: 422 });
+    return fieldError("message", "Enter a message.", 422);
   }
 
   try {
@@ -54,7 +37,7 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     console.error("Contact email failed:", error);
-    return NextResponse.json({ error: { field: "message", message: "Couldn't send your message. Try again." } }, { status: 502 });
+    return fieldError("message", "Couldn't send your message. Try again.", 502);
   }
 
   return NextResponse.json({ ok: true });

@@ -5,10 +5,8 @@ import Link from "next/link";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { SegmentedTabs } from "@/components/ui/SegmentedTabs";
 import { Button } from "@/components/ui/Button";
-import { Skeleton } from "@/components/ui/Skeleton";
-import { useToast } from "@/components/ui/Toast";
-import { LANES } from "@/lib/quote";
-import type { QuoteResult } from "@/lib/quote";
+import { LANES, estimateShipment, DUTY_BANDS } from "@/lib/quote";
+import type { QuoteResult, DutyBand } from "@/lib/quote";
 import {
   CARGO_TYPE_LABELS,
   MODE_LABELS,
@@ -18,8 +16,10 @@ import {
   type FreightMode,
 } from "@/lib/freight";
 import { company } from "@/content/site";
+import { useToast } from "@/components/ui/Toast";
+import { downloadPdf } from "@/lib/pdf";
 
-type Status = "idle" | "loading" | "success" | "error";
+type Status = "idle" | "success" | "error";
 
 function firstLaneFor(mode: FreightMode): string {
   return LANES.find((lane) => lane.modes[mode])?.id ?? LANES[0].id;
@@ -27,11 +27,14 @@ function firstLaneFor(mode: FreightMode): string {
 
 export function QuoteEstimator() {
   const { addToast } = useToast();
+  const [downloading, setDownloading] = useState(false);
   const [mode, setMode] = useState<FreightMode>("sea");
   const [laneId, setLaneId] = useState(() => firstLaneFor("sea"));
   const [cargoType, setCargoType] = useState<CargoType>("general");
   const [weightKg, setWeightKg] = useState("");
   const [volumeCbm, setVolumeCbm] = useState("");
+  const [cargoValue, setCargoValue] = useState("");
+  const [dutyBand, setDutyBand] = useState<DutyBand>(25);
   const [status, setStatus] = useState<Status>("idle");
   const [result, setResult] = useState<QuoteResult | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -45,33 +48,88 @@ export function QuoteEstimator() {
     if (!stillValid) setLaneId(firstLaneFor(nextMode));
   }
 
-  async function handleSubmit(e: FormEvent) {
+  function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    setStatus("loading");
     setErrorMessage(null);
 
-    const payload: Record<string, unknown> = { laneId, mode, cargoType };
-    if (mode === "sea") payload.volumeCbm = Number(volumeCbm);
-    else payload.weightKg = Number(weightKg);
+    // The rate model is pure data shipped with this bundle — computing locally
+    // makes the estimate instant and immune to network failures entirely.
+    const quantity = mode === "sea" ? Number(volumeCbm) : Number(weightKg);
+    const outcome = estimateShipment({
+      laneId,
+      mode,
+      cargoType,
+      ...(mode === "sea" ? { volumeCbm: quantity } : { weightKg: quantity }),
+      ...(cargoValue.trim() ? { cargoValueUsd: Number(cargoValue), dutyBand } : {}),
+    });
 
-    try {
-      const res = await fetch("/api/quote", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setStatus("error");
-        setErrorMessage(data?.error?.message ?? "Couldn't calculate that estimate.");
-        return;
-      }
-      setResult(data.result as QuoteResult);
-      setStatus("success");
-    } catch {
+    if ("error" in outcome) {
       setStatus("error");
-      setErrorMessage("Network error — check your connection and try again.");
-      addToast({ variant: "error", message: "Couldn't reach the estimate service." });
+      setErrorMessage(outcome.error.message);
+      return;
+    }
+    setResult(outcome);
+    setStatus("success");
+  }
+
+  async function handleDownload() {
+    if (!result || downloading) return;
+    setDownloading(true);
+    try {
+      const range = (line: { lowUsd: number; highUsd: number }) =>
+        line.lowUsd === line.highUsd ? formatUsd(line.lowUsd) : `${formatUsd(line.lowUsd)} – ${formatUsd(line.highUsd)}`;
+      await downloadPdf({
+        title: "Freight Estimate",
+        filename: `mcs-estimate-${result.lane.id}-${result.mode}`,
+        referencePrefix: "EST",
+        validityDays: 14,
+        watermark: "INDICATIVE",
+        signoff: true,
+        sections: [
+          {
+            heading: "Shipment details",
+            rows: [
+              ["Destination", `${result.lane.label} (${result.lane.region})`],
+              ["Mode", MODE_LABELS[result.mode]],
+              ["Cargo type", CARGO_TYPE_LABELS[result.cargoType]],
+              ["Transit time", `${result.transitDaysLow}–${result.transitDaysHigh} days`],
+              ...(result.cargoValueUsd
+                ? ([
+                    ["Declared cargo value", formatUsd(result.cargoValueUsd)],
+                    ["EAC duty band", `${result.dutyBand}%`],
+                  ] as [string, string][])
+                : []),
+            ],
+          },
+          {
+            heading: "Estimated charges",
+            table: {
+              head: ["Charge", "Estimate (USD)"],
+              widths: [58],
+              rows: [
+                ...result.lines.map((line) => [line.label, range(line)]),
+                ...(result.taxes ?? []).map((line) => [line.note ? `${line.label} (${line.note})` : line.label, range(line)]),
+              ],
+              total: [
+                result.taxes ? "Estimated all-in total" : "Estimated freight & clearance total",
+                `${formatUsd(result.totalLowUsd)} – ${formatUsd(result.totalHighUsd)}`,
+              ],
+            },
+          },
+          {
+            note: result.taxes
+              ? "Taxes are estimated for imports into mainland Tanzania using the selected EAC duty band, 18% VAT, 1.5% Railway Development Levy, and 0.6% customs processing fee on an approximated CIF value. The binding amounts come from the HS classification confirmed at clearance."
+              : "Add a cargo value on the estimator to include duty, VAT, and levies for imports into Tanzania.",
+          },
+        ],
+        disclaimer:
+          "Indicative estimate generated on mechanisedtz.com from ballpark lane rates — not a binding offer. Final pricing is confirmed by our team before booking.",
+      });
+    } catch (error) {
+      console.error("Estimate PDF failed:", error);
+      addToast({ variant: "error", message: "Couldn't generate the PDF. Check your connection and try again." });
+    } finally {
+      setDownloading(false);
     }
   }
 
@@ -145,6 +203,38 @@ export function QuoteEstimator() {
               </label>
             )}
 
+            <div className="grid grid-cols-1 gap-3.5 min-[480px]:grid-cols-2">
+              <label className="flex flex-col gap-1.5">
+                <span className="text-[11px] leading-none font-bold tracking-[0.08em] text-mute">Cargo value (USD, optional)</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  inputMode="numeric"
+                  placeholder="For duty & VAT estimate"
+                  className="rounded-input border border-line bg-sunk px-3.5 py-[13px] text-[15px] leading-none font-medium text-ink transition-[border-color,box-shadow] duration-200 ease-lift focus:border-red focus:shadow-[0_0_0_4px_var(--wash2)] focus:outline-none"
+                  value={cargoValue}
+                  onChange={(e) => setCargoValue(e.target.value)}
+                />
+              </label>
+              <label className="flex flex-col gap-1.5">
+                <span className="text-[11px] leading-none font-bold tracking-[0.08em] text-mute">Duty band (EAC tariff)</span>
+                <select
+                  className="rounded-input border border-line bg-sunk px-3.5 py-[13px] text-[15px] leading-none font-medium text-ink transition-[border-color,box-shadow] duration-200 ease-lift focus:border-red focus:shadow-[0_0_0_4px_var(--wash2)] focus:outline-none disabled:opacity-50"
+                  value={dutyBand}
+                  onChange={(e) => setDutyBand(Number(e.target.value) as DutyBand)}
+                  disabled={!cargoValue.trim()}
+                  aria-label="EAC duty band"
+                >
+                  {DUTY_BANDS.map((band) => (
+                    <option key={band.value} value={band.value}>
+                      {band.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
             <label className="flex flex-col gap-1.5">
               <span className="text-[11px] leading-none font-bold tracking-[0.08em] text-mute">Cargo type</span>
               <select
@@ -161,8 +251,8 @@ export function QuoteEstimator() {
               </select>
             </label>
 
-            <Button type="submit" variant="primary" disabled={status === "loading"}>
-              {status === "loading" ? "Calculating…" : "Get instant estimate"}
+            <Button type="submit" variant="primary">
+              Get instant estimate
             </Button>
           </form>
 
@@ -170,26 +260,50 @@ export function QuoteEstimator() {
             {status === "idle" && (
               <p className="m-auto max-w-[220px] text-center text-[13.5px] leading-normal font-medium text-mute">Fill in the form — your estimate will appear here.</p>
             )}
-            {status === "loading" && (
-              <div className="flex w-full flex-col gap-2.5 self-start">
-                <Skeleton width="60%" height="12px" />
-                <Skeleton width="85%" height="22px" />
-                <Skeleton width="40%" height="12px" />
-              </div>
-            )}
-            {status === "error" && <p className="m-auto max-w-[260px] text-center text-sm leading-normal font-semibold text-redink">{errorMessage}</p>}
+            {status === "error" &&<p className="m-auto max-w-[260px] text-center text-sm leading-normal font-semibold text-redink">{errorMessage}</p>}
             {status === "success" && result && (
               <div className="flex w-full animate-[mcsIn_0.3s_backwards] flex-col gap-1.5">
-                <span className="text-[10.5px] leading-none font-bold tracking-[0.14em] text-redink">ESTIMATED COST</span>
+                <span className="text-[10.5px] leading-none font-bold tracking-[0.14em] text-redink">
+                  {result.taxes ? "ESTIMATED ALL-IN COST" : "ESTIMATED FREIGHT & CLEARANCE"}
+                </span>
                 <span className="text-[length:clamp(28px,4vw,38px)] leading-none font-black tracking-[-0.03em]">
-                  {formatUsd(result.costLowUsd)}–{formatUsd(result.costHighUsd)}
+                  {formatUsd(result.totalLowUsd)}–{formatUsd(result.totalHighUsd)}
                 </span>
                 <span className="text-[13px] leading-[1.4] font-semibold text-mute">
                   {result.lane.label} · {MODE_LABELS[result.mode]} · {result.transitDaysLow}–{result.transitDaysHigh}{" "}
                   day transit
                 </span>
+                <div className="mt-2 flex flex-col gap-1 border-t border-line pt-2">
+                  {result.lines.map((line) => (
+                    <div key={line.id} className="flex justify-between gap-3 text-[12.5px] leading-[1.4] font-medium">
+                      <span className="text-mute">{line.label}</span>
+                      <span className="whitespace-nowrap font-bold">
+                        {formatUsd(line.lowUsd)}–{formatUsd(line.highUsd)}
+                      </span>
+                    </div>
+                  ))}
+                  {result.taxes?.map((line) => (
+                    <div key={line.id} className="flex justify-between gap-3 text-[12.5px] leading-[1.4] font-medium">
+                      <span className="text-mute">{line.label}</span>
+                      <span className="whitespace-nowrap font-bold">{formatUsd(line.lowUsd)}</span>
+                    </div>
+                  ))}
+                  {!result.taxes && (
+                    <p className="mt-1 text-[11.5px] leading-[1.4] font-medium text-mute">
+                      Add a cargo value above to include duty, VAT, and levies for imports into Tanzania.
+                    </p>
+                  )}
+                </div>
                 <p className="mt-1 text-xs leading-[1.4] font-normal text-mute italic">Indicative only — confirmed by our team before booking.</p>
                 <div className="mt-2.5 flex flex-wrap gap-3.5">
+                  <button
+                    type="button"
+                    className="cursor-pointer text-[13.5px] leading-none font-bold text-redink underline underline-offset-[3px] disabled:opacity-50"
+                    onClick={handleDownload}
+                    disabled={downloading}
+                  >
+                    {downloading ? "Preparing PDF…" : "Download PDF ↓"}
+                  </button>
                   <a
                     href={`mailto:${company.email}?subject=${encodeURIComponent("Quote request: " + result.lane.label)}&body=${encodeURIComponent(mailBody)}`}
                     className="text-[13.5px] leading-none font-bold text-redink underline underline-offset-[3px]"

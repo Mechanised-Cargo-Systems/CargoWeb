@@ -4,6 +4,9 @@ import { useState, type FormEvent } from "react";
 import { SegmentedTabs } from "@/components/ui/SegmentedTabs";
 import { Button } from "@/components/ui/Button";
 import { DIRECTION_OPTIONS, MODE_OPTIONS, type FreightMode, type ShipmentDirection } from "@/lib/freight";
+import { postJson, ApiError } from "@/lib/fetchJson";
+import { company } from "@/content/site";
+import { downloadPdf } from "@/lib/pdf";
 
 export interface QuoteService {
   slug: string;
@@ -27,6 +30,7 @@ export function QuoteWizard({ services }: { services: QuoteService[] }) {
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<Status>("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
 
   const service = services.find((s) => s.slug === serviceSlug) ?? services[0];
 
@@ -44,30 +48,37 @@ export function QuoteWizard({ services }: { services: QuoteService[] }) {
     setStatus("submitting");
     setErrorMessage(null);
     try {
-      const res = await fetch("/api/quote-request", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          direction,
-          mode,
-          serviceTitle: service?.title,
-          origin,
-          destination,
-          loadType,
-          name,
-          email,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setStatus("error");
-        setErrorMessage(data?.error?.message ?? "Couldn't send the request.");
-        return;
-      }
+      await postJson(
+        "/api/quote-request",
+        { direction, mode, serviceTitle: service?.title, origin, destination, loadType, name, email },
+        { fallbackError: "Couldn't send the request." },
+      );
       setStatus("sent");
-    } catch {
+    } catch (error) {
       setStatus("error");
-      setErrorMessage("Network error — check your connection and try again.");
+      setErrorMessage(error instanceof ApiError ? error.message : "Couldn't send the request. Try again.");
+    }
+  }
+
+  async function handleDownload() {
+    if (downloading) return;
+    setDownloading(true);
+    try {
+      await downloadPdf({
+        title: "Quote Request Summary",
+        filename: "mcs-quote-request",
+        referencePrefix: "REQ",
+        signoff: true,
+        sections: [
+          { heading: "Your request", rows: summary.map((row) => [row.k, row.v] as [string, string]) },
+          { note: "Our team replies by email, typically within one business day." },
+        ],
+        disclaimer: `Quote request submitted on mechanisedtz.com. Reference it when following up with ${company.email}.`,
+      });
+    } catch (error) {
+      console.error("Quote request PDF failed:", error);
+    } finally {
+      setDownloading(false);
     }
   }
 
@@ -88,9 +99,14 @@ export function QuoteWizard({ services }: { services: QuoteService[] }) {
           Thanks — we&apos;ve emailed your request to our team, and a confirmation to {email}. We typically reply
           within one business day.
         </p>
-        <Button variant="inverse" onClick={reset}>
-          Start another
-        </Button>
+        <div className="flex flex-wrap gap-3">
+          <Button variant="inverse" onClick={handleDownload} disabled={downloading}>
+            {downloading ? "Preparing PDF…" : "Download summary (PDF)"}
+          </Button>
+          <Button variant="inverse" onClick={reset}>
+            Start another
+          </Button>
+        </div>
       </div>
     );
   }
@@ -227,7 +243,18 @@ export function QuoteWizard({ services }: { services: QuoteService[] }) {
                   <span className="text-right font-bold">{row.v}</span>
                 </div>
               ))}
-              {status === "error" && errorMessage && <p className="rounded-[14px] bg-wash px-4 py-[11px] text-[13px] leading-[1.3] font-semibold text-redink">{errorMessage}</p>}
+              {status === "error" && errorMessage && (
+                <p className="rounded-[14px] bg-wash px-4 py-[11px] text-[13px] leading-[1.3] font-semibold text-redink">
+                  {errorMessage}{" "}
+                  {/* Never strand the user: the whole summary survives into their mail client. */}
+                  <a
+                    className="underline underline-offset-2"
+                    href={`mailto:${company.email}?subject=${encodeURIComponent(`Quote request: ${service?.title ?? ""}`)}&body=${encodeURIComponent(summary.map((row) => `${row.k}: ${row.v}`).join("\n"))}`}
+                  >
+                    Or email us directly →
+                  </a>
+                </p>
+              )}
             </div>
           )}
 

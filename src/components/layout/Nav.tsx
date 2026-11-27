@@ -153,6 +153,7 @@ export function Nav() {
 
   // Close the menu whenever the route changes.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setMenuOpen(false);
   }, [pathname]);
 

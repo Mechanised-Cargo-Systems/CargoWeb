@@ -1,11 +1,13 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Archivo, IBM_Plex_Mono } from "next/font/google";
-import { Nav } from "@/components/layout/Nav";
-import { Footer } from "@/components/layout/Footer";
+import { PublicChrome } from "@/components/layout/PublicChrome";
+import { AuthErrorCatcher } from "@/components/portal/AuthErrorCatcher";
 import { ToastProvider } from "@/components/ui/Toast";
 import { company, baseURL } from "@/content/site";
 import { getPosts } from "@/lib/utils";
 import "./globals.css";
+import { AnalyticsGate } from "@/components/consent/AnalyticsGate";
+import { ConsentMount } from "@/components/consent/ConsentMount";
 
 const archivo = Archivo({
   subsets: ["latin"],
@@ -47,6 +49,31 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     images: ["/api/og"],
   },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 },
+  },
+  formatDetection: { email: false, address: false, telephone: false },
+  applicationName: company.name,
+  authors: [{ name: company.name, url: baseURL }],
+  creator: company.name,
+  publisher: company.name,
+  category: "logistics",
+};
+
+// Next 15+ requires viewport/themeColor exported separately from `metadata`.
+// Mirrors the two theme-token blocks in globals.css so the browser UI (status
+// bar, address bar) matches the active theme.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  colorScheme: "light dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6f5f4" },
+    { media: "(prefers-color-scheme: dark)", color: "#0a0a09" },
+  ],
 };
 
 const THEME_INIT_SCRIPT = `
@@ -122,6 +149,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${archivo.variable} ${plexMono.variable}`} suppressHydrationWarning>
       <head>
+        {/* Early DNS/connect hints for the only two third-party origins the site
+            touches at run time — cuts a round-trip off the first map tile and
+            the first OG image fetch. */}
+        <link rel="preconnect" href="https://api.mapbox.com" crossOrigin="" />
+        <link rel="dns-prefetch" href="https://api.mapbox.com" />
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <script
           type="application/ld+json"
@@ -135,11 +167,21 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         >
           Skip to content
         </a>
+        {/* Catches Supabase auth errors that arrive in the URL fragment or
+            query string on ANY route — e.g. a magic link whose Site URL
+            fallback dumped the user at `/?error=otp_expired`. Mounts
+            everywhere so a misconfigured Supabase doesn't strand anyone. */}
+        <AuthErrorCatcher />
         <ToastProvider>
-          <Nav />
-          <main id="main">{children}</main>
-          <Footer />
+          <PublicChrome>
+            <main id="main">{children}</main>
+          </PublicChrome>
         </ToastProvider>
+        {/* ConsentMount lives at the root (not inside PublicChrome) so the
+            preference center is reachable from inside the portal too. The
+            banner itself is gated to public routes inside ConsentShell. */}
+        <ConsentMount />
+        <AnalyticsGate />
       </body>
     </html>
   );

@@ -26,10 +26,14 @@ export function NetworkMap({ places, selectedId, onSelect }: NetworkMapProps) {
   const mapRef = useRef<any>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const markersRef = useRef<Record<string, any>>({});
+  // Latest-props pattern: keep stable refs so the one-shot map init effect
+  // below never has to re-run when onSelect / selectedId change.
   const onSelectRef = useRef(onSelect);
-  onSelectRef.current = onSelect;
   const selectedIdRef = useRef(selectedId);
-  selectedIdRef.current = selectedId;
+  useEffect(() => {
+    onSelectRef.current = onSelect;
+    selectedIdRef.current = selectedId;
+  });
 
   useEffect(() => {
     if (!MAPBOX_TOKEN || !containerRef.current) return;

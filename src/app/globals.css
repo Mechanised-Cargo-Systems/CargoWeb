@@ -91,6 +91,24 @@
     /* Preflight sets 1.5; the design relies on each element's own line-height,
        falling back to the font's natural one. */
     line-height: normal;
+    /* Narrow viewports: never let a rotated card, blob, or absolute-positioned
+       background push the layout wider than the screen. Clipping overflow on
+       <html>/<body> is cheaper and more reliable than hunting every offender. */
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    overflow-x: clip;
+  }
+  /* Respect users who ask for reduced motion — kills the convoy pan, road
+     scroll, driving truck, and all the enter animations the design uses. */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 
   body {
@@ -160,6 +178,33 @@
   }
   66% {
     transform: translate(-3%, 4%) scale(0.94);
+  }
+}
+
+@keyframes mcsConvoy {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(280px);
+  }
+}
+
+@keyframes mcsRoad {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: -48px 0;
+  }
+}
+
+@keyframes mcsDrive {
+  from {
+    left: -80px;
+  }
+  to {
+    left: 100%;
   }
 }
 

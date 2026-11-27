@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { SegmentedTabs } from "@/components/ui/SegmentedTabs";
-import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import { CopyIcon, CheckIcon } from "@/components/icons";
-import type { DocumentsResult } from "@/lib/documents";
+import { getRequiredDocuments, type DocumentsResult } from "@/lib/documents";
 import {
   CARGO_TYPE_LABELS,
   DIRECTION_OPTIONS,
@@ -15,14 +14,15 @@ import {
   type ShipmentDirection,
 } from "@/lib/freight";
 import { company } from "@/content/site";
-
-type Status = "idle" | "loading" | "success" | "error";
+import { downloadPdf } from "@/lib/pdf";
+import { DIRECTION_LABELS, MODE_LABELS } from "@/lib/freight";
 
 interface DocumentChecklistPanelProps {
   /**
    * Server-computed result for the default Import/Sea/General combination —
    * renders real checklist content into the initial HTML (crawlable, no JS
-   * required) instead of an empty shell that only fills in client-side.
+   * required). After hydration the client recomputes from the same pure data,
+   * so there is no fetch, no loading state, and no failure mode at all.
    */
   initialResult?: DocumentsResult;
 }
@@ -32,43 +32,16 @@ export function DocumentChecklistPanel({ initialResult }: DocumentChecklistPanel
   const [direction, setDirection] = useState<ShipmentDirection>("import");
   const [mode, setMode] = useState<FreightMode>("sea");
   const [cargoType, setCargoType] = useState<CargoType>("general");
-  const [status, setStatus] = useState<Status>(initialResult ? "success" : "idle");
-  const [result, setResult] = useState<DocumentsResult | null>(initialResult ?? null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  // The initial fetch would just re-request what the server already rendered —
-  // skip it once, so the first paint isn't replaced by an identical loading flash.
-  const skipNextFetch = useRef(Boolean(initialResult));
+  const [downloading, setDownloading] = useState(false);
 
-  useEffect(() => {
-    if (skipNextFetch.current) {
-      skipNextFetch.current = false;
-      return;
-    }
-    const controller = new AbortController();
-    setStatus("loading");
-    setErrorMessage(null);
-
-    fetch("/api/documents", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ direction, mode, cargoType }),
-      signal: controller.signal,
-    })
-      .then(async (res) => {
-        const data = await res.json();
-        if (!res.ok) throw new Error(data?.error?.message ?? "Couldn't load the checklist.");
-        setResult(data.result as DocumentsResult);
-        setStatus("success");
-      })
-      .catch((err: unknown) => {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        setStatus("error");
-        setErrorMessage(err instanceof Error ? err.message : "Couldn't load the checklist.");
-      });
-
-    return () => controller.abort();
-  }, [direction, mode, cargoType]);
+  // The requirements matrix is pure data shipped with this bundle — switching
+  // filters is instant and works offline. initialResult keeps SSR markup
+  // identical on first paint.
+  const result = useMemo(
+    () => getRequiredDocuments({ direction, mode, cargoType }) ?? initialResult,
+    [direction, mode, cargoType, initialResult],
+  );
 
   async function handleCopy() {
     if (!result) return;
@@ -80,6 +53,51 @@ export function DocumentChecklistPanel({ initialResult }: DocumentChecklistPanel
       setTimeout(() => setCopied(false), 1800);
     } catch {
       addToast({ variant: "error", message: "Couldn't copy — try selecting the list manually." });
+    }
+  }
+
+  async function handleDownload() {
+    if (!result || downloading) return;
+    setDownloading(true);
+    try {
+      await downloadPdf({
+        title: "Document Checklist",
+        filename: `mcs-documents-${direction}-${mode}-${cargoType}`,
+        referencePrefix: "DOC",
+        watermark: "GUIDANCE",
+        sections: [
+          {
+            heading: "Shipment",
+            rows: [
+              ["Direction", DIRECTION_LABELS[direction]],
+              ["Mode", MODE_LABELS[mode]],
+              ["Cargo type", CARGO_TYPE_LABELS[cargoType]],
+            ],
+          },
+          {
+            heading: "Always required",
+            items: result.required.map((doc) => ({ text: doc.name, sub: doc.description })),
+          },
+          ...(result.conditional.length > 0
+            ? [
+                {
+                  heading: "Depends on your shipment",
+                  items: result.conditional.map((doc) => ({
+                    text: doc.name,
+                    sub: doc.reason ? `${doc.description} ${doc.reason}` : doc.description,
+                  })),
+                },
+              ]
+            : []),
+        ],
+        disclaimer:
+          "General guidance generated on mechanisedtz.com — your assigned clearing agent confirms the exact list for your consignment.",
+      });
+    } catch (error) {
+      console.error("Checklist PDF failed:", error);
+      addToast({ variant: "error", message: "Couldn't generate the PDF. Check your connection and try again." });
+    } finally {
+      setDownloading(false);
     }
   }
 
@@ -111,16 +129,7 @@ export function DocumentChecklistPanel({ initialResult }: DocumentChecklistPanel
       </div>
 
       <div className="flex min-h-[200px] flex-col gap-5">
-        {status === "loading" && (
-          <div className="flex flex-col gap-3.5 pt-1">
-            <Skeleton height="16px" width="70%" />
-            <Skeleton height="16px" width="90%" />
-            <Skeleton height="16px" width="55%" />
-            <Skeleton height="16px" width="80%" />
-          </div>
-        )}
-        {status === "error" && <p className="m-auto text-sm leading-normal font-semibold text-redink">{errorMessage}</p>}
-        {status === "success" && result && (
+        {result && (
           <>
             <div className="flex animate-[mcsIn_0.3s_backwards] flex-col gap-2.5">
               <span className="text-[10.5px] leading-none font-bold tracking-[0.14em] text-mute">ALWAYS REQUIRED</span>
@@ -166,6 +175,14 @@ export function DocumentChecklistPanel({ initialResult }: DocumentChecklistPanel
                     Copy checklist <CopyIcon size={15} />
                   </>
                 )}
+              </button>
+              <button
+                type="button"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-[14px] border border-line bg-sunk px-4 py-2.5 text-[13px] leading-none font-bold text-ink disabled:opacity-50"
+                onClick={handleDownload}
+                disabled={downloading}
+              >
+                {downloading ? "Preparing PDF…" : "Download PDF ↓"}
               </button>
               <a href={`mailto:${company.email}`} className="text-[13px] leading-none font-bold text-redink underline underline-offset-[3px]">
                 Need help with one of these? Email us →

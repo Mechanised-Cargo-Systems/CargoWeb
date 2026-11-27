@@ -6,6 +6,7 @@ import { company, footerLinks } from "@/content/site";
 import { Card } from "../ui/Card";
 import { Button } from "../ui/Button";
 import { AnimatedField } from "../ui/AnimatedField";
+import { CookiePreferencesLink } from "../consent/CookiePreferencesLink";
 
 const MAILCHIMP_ACTION =
   "https://app.us19.list-manage.com/subscribe/post?u=e504830cbe1d11fa566fb2057&id=ff1aa516f8&f_id=00ba92e3f0";
@@ -61,7 +62,8 @@ export function Footer() {
             </div>
             {/* Mailchimp anti-bot honeypot — must stay empty and hidden */}
             <div aria-hidden="true" className="absolute -left-[5000px]">
-              <input type="text" name="b_c1a5a210340eb6c7bff33b2ba_0462d244aa" tabIndex={-1} defaultValue="" />
+              {/* Field name must be b_<u>_<id> from the form action, or Mailchimp ignores it. */}
+              <input type="text" name="b_e504830cbe1d11fa566fb2057_ff1aa516f8" tabIndex={-1} defaultValue="" />
             </div>
           </form>
           {error && (
@@ -81,7 +83,11 @@ export function Footer() {
 
         <div className="flex flex-wrap justify-between gap-2 pt-2 text-[13px] leading-[1.4] font-medium text-mute">
           <span>
-            © {new Date().getFullYear()} / {company.name}
+            © {new Date().getFullYear()} / {company.name} · <Link href="/terms" className="text-mute no-underline hover:text-redink hover:underline">Terms</Link>
+            {" · "}
+            <Link href="/privacy" className="text-mute no-underline hover:text-redink hover:underline">Privacy</Link>
+            {" · "}
+            <CookiePreferencesLink />
           </span>
           <span>
             {company.email} · {company.location}

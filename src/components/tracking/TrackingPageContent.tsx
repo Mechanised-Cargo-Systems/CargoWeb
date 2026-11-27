@@ -32,12 +32,14 @@ function getErrorMessage(status: number, statusText: string, errorText: string):
       return "Bad Gateway: Service temporarily unavailable";
     case 503:
       return "Service unavailable. Please try again later";
+    case 504:
+      return "The tracking service took too long to respond. Please try again";
     default:
       return `API error (${status}): ${statusText || "Unknown error"}${errorText ? ` - ${errorText}` : ""}`;
   }
 }
 
-const RETRYABLE = new Set([429, 500, 502, 503]);
+const RETRYABLE = new Set([429, 500, 502, 503, 504]);
 
 export function TrackingPageContent() {
   const searchParams = useSearchParams();
@@ -63,22 +65,32 @@ export function TrackingPageContent() {
     try {
       const response = await fetch(`/api/tracking?shipmentNumber=${encodeURIComponent(trimmed)}`, {
         headers: { accept: "application/json" },
+        // Hard client-side deadline so a hung request never leaves the page stuck on the skeleton.
+        signal: AbortSignal.timeout(30_000),
       });
 
       if (!response.ok) {
-        const body = await response.text();
-        setError(getErrorMessage(response.status, response.statusText, body));
+        // Our API returns { error: "…" }; fall back to the generic status copy otherwise.
+        const body = (await response.json().catch(() => null)) as { error?: string } | null;
+        setError(body?.error ?? getErrorMessage(response.status, response.statusText, ""));
         setCanRetry(RETRYABLE.has(response.status));
         setData(null);
         return;
       }
 
-      const json: ApiResponse = await response.json();
+      const json = (await response.json().catch(() => null)) as ApiResponse | null;
+      if (!json) {
+        setError("The tracking service returned an unreadable response. Please try again.");
+        setCanRetry(true);
+        setData(null);
+        return;
+      }
       setData(json);
       addToast({ variant: "success", message: "Shipment data loaded. Scroll down to view the details." });
     } catch (err) {
       console.error("Tracking request failed:", err);
-      setError(err instanceof Error ? err.message : "Failed to fetch shipment data");
+      const timedOut = err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError");
+      setError(timedOut ? "The search timed out. Check your connection and try again." : "Failed to fetch shipment data. Check your connection and try again.");
       setCanRetry(true);
       setData(null);
     } finally {
@@ -89,6 +101,7 @@ export function TrackingPageContent() {
   useEffect(() => {
     const bl = searchParams.get("bl");
     if (bl) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setValue(bl);
       search(bl);
     }
