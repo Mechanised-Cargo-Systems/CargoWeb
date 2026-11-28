@@ -391,7 +391,7 @@ export function HsCodeFinder() {
       <ul className="flex max-h-[360px] flex-col gap-2 overflow-y-auto">
         {results.length === 0 && (
           <p className="rounded-card bg-sunk p-4 text-[13px] text-mute">
-            No matches in the starter dataset. The full WCO HS 2022 catalogue loads in a later chunk.
+            No matches in our starter dataset. Contact us if you need a code that isn&apos;t listed.
           </p>
         )}
         {results.map((r) => (

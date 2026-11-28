@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { useEditor, EditorContent, type Editor } from "@tiptap/react";
+import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import { cn } from "@/lib/cn";
@@ -139,5 +139,3 @@ function ComposerBtn({
   );
 }
 
-// Explicit re-export — makes it clear this is a type-only consumer path.
-export type MessageComposerEditor = Editor;

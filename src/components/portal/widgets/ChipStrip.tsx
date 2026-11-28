@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getMarkets } from "@/lib/data/markets";
 import { getWeather } from "@/lib/data/weather";
-import { getVessels, isCargoLike } from "@/lib/data/vessels";
+import { getVessels, isCargoLike, classifyCongestion } from "@/lib/data/vessels";
 import { pendingCount } from "@/lib/data/requests";
 import { isSupabaseConfigured } from "@/lib/supabase/server";
 
@@ -120,8 +120,9 @@ async function PortChip() {
       </ChipShell>
     );
   }
-  const tone = cargo >= 9 ? "bg-red" : cargo >= 5 ? "bg-red/60" : "bg-ink";
-  const label = cargo >= 9 ? "busy" : cargo >= 5 ? "moderate" : "clear";
+  const level = classifyCongestion(cargo);
+  const tone = level === "busy" ? "bg-red" : level === "moderate" ? "bg-red/60" : "bg-ink";
+  const label = level;
   return (
     <ChipShell>
       <span className="text-[10px] font-bold tracking-[0.1em] text-mute">DAR PORT</span>

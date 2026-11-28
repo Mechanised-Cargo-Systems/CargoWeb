@@ -5,9 +5,11 @@ fresh session can pick up without re-deriving context.
 
 ## Status
 
-- **Current chunk:** Tier 0 production-grade ✅ shipped (/terms + /privacy + security headers + RLS test + DEPLOYMENT.md)
-- **Next chunk:** Tier 1 polish (upload UX, email change, draft autosave, saved locations, signed-URL retry)
-- **Last verified build:** 37 pages, security headers verified live, pilot-ready
+- **Current phase:** Tier 2 — Production readiness (in progress)
+- **Last commit:** `ca8cbd16` — "Build client portal, cookie consent, and marketing polish" (on `main`)
+- **Last verified build:** 39 pages, build/tsc/lint clean (2026-11-27)
+- **Migrations applied in Supabase:** all 7 (`schema`, `rls`, `storage`, `seed_admin`, `fix_rls_recursion`, `advisories`, `consent_log`)
+- **Per-tier progress:** see "Tier status" section below
 
 ## Design decisions (locked for the portal)
 
@@ -145,7 +147,7 @@ to that email and re-run it to promote that user.
   component) instead of 500-ing. Verified live before env vars were in place.
 
 **Supabase dashboard setup required (one-time, outside the code):**
-- Auth → URL Configuration → add `https://mechanisedtz.com/portal/auth/callback`
+- Auth → URL Configuration → add `https://mechanisedcargo.com/portal/auth/callback`
   (and the dev equivalent) to the allowed redirect URLs.
 - Auth → Email Templates → **Magic Link** template: replace the default
   Supabase branding with the MCS brand copy (keep the `{{ .ConfirmationURL }}`
@@ -596,30 +598,142 @@ their own request, then an admin viewing `/portal/admin` and replying.
   no horizontal overflow, zero console errors, nav + hero + form card
   stack correctly, auth gate still bounces unauthenticated access.
 
-### Not shipped (deferred to pilot-polish pass 2)
+### Tier 1 — Pilot polish pass 2 (✅ shipped 2026-11-26, commit `ca8cbd16`)
 
-- **Mobile sweep** — the surfaces work responsively from earlier chunks
-  (tested at 375px during Chunks 3-5), but a dedicated pass checking
-  every portal flow at mobile breakpoints hasn't happened.
-- **A11y audit** — ARIA labels + focus traps are in place on dialogs
-  (CommandPalette, Dialog, UserMenu, NotificationBell), but a full
-  Lighthouse / axe run across every portal page hasn't been done.
-- **Playwright E2E** — zero automated tests. The biggest risk-closer
-  for a pilot; 1-2 days of focused work. Should cover signup-confirm-
-  signin loop, request creation + message + admin reply, RLS cross-user
-  isolation (two accounts proving neither sees the other's data).
-- **Notification preferences** — currently every event triggers in-app +
-  email, no opt-out. Fine for pilot; essential for scale.
-- **Saved locations** — origins/destinations the user has used before,
-  one-click re-select in the request form. v1.
-- **Dashboard widget customization UI** — `profiles.dashboard_prefs`
-  exists as a JSONB column but no UI reads or writes it yet. v1.
-- **Virus scan on uploads** — MIME whitelist + size cap are in place,
-  ClamAV / VirusTotal integration deferred.
-- **DOMPurify on cargo_summary render** — TipTap output is trusted; a
-  defence-in-depth pass through DOMPurify is ~1 line and worth adding
-  before launch.
-- **Sentry wire-up** — env vars exist, integration not done.
+Twelve-item polish batch (items 6–17). Each item adversarially reviewed by a
+3-dimension workflow (correctness, security, reliability-UX) and the
+confirmed findings fixed before commit.
+
+| # | Item | Primary files |
+|---|---|---|
+| 6 | DocumentsPanel full reload on upload | `DocumentsPanel.tsx` |
+| 7 | TipTap mount flash → stable skeleton frame | `BriefEditor.tsx` |
+| 8 | Chip strip edge-fade mask hinting scrollability | `ChipStrip.tsx` |
+| 9 | AIS honesty when free tier returns no data | `PortStatusWidget.tsx` + `ChipStrip.tsx` |
+| 10 | Stable `/api/portal/documents/[id]/download` route | `download/route.ts` + `DocumentsPanel` |
+| 11 | In-portal advisories editor (full CRUD) | `admin/advisories/*`, `AdvisoryForm`, migration `20261126000001` |
+| 12 | Email change flow with re-verify | `settings/actions.ts` + `EmailChangeForm` |
+| 13 | New-request draft autosave (localStorage) | `NewRequestForm.tsx` |
+| 14 | Threaded replies via `parent_id` | `MessagesThread` + `requests/[id]/actions.ts` |
+| 15 | Rich-text messages (TipTap composer) | `MessageComposer` + `MessagesThread` |
+| 16 | Saved origin/destination locations | `data/requests.ts` + `NewRequestForm` `<datalist>` |
+| 17 | Advisories empty-state + 14-day staleness banner | `portal/(app)/advisories/page.tsx` |
+
+Review findings caught and fixed: orphan-reply drop (RLS-hidden internal
+parent), sticky `isInternal` state across Reply clicks, AdvisoryForm silent
+submit before editor mounted, Ctrl+Enter double-post race.
+
+### Tier 2 — Production readiness (🚧 in progress)
+
+Items marked ✅ are shipped & committed in `ca8cbd16`; ⚠️ need external
+input/credentials from you before they can ship; ❌ not started.
+
+**Shipped:**
+
+- ✅ **Cookie consent system** (TZ PDPA 2022 + GDPR extraterritorial)
+  - Non-blocking banner + 3-category preference center, equal-weight
+    Reject/Preferences/Accept (EDPB 03/2022 anti-dark-pattern compliance).
+  - `mcs_consent` HTTP cookie (versioned `v=1`, 6-month max-age, path=/),
+    read in RSC via `serverReadConsent` to gate script injection before
+    paint; isomorphic `hasAnalyticsConsentInCookieHeader` for edge/client.
+  - `consent_log` audit table + migration `20261126000002` with
+    pseudonymised IP + user-agent (SHA-256 + server-side salt).
+  - Server + edge Sentry `beforeSend` strips IP / UA / URL / referer /
+    `event.user` when analytics not granted; always scrubs Authorization /
+    Cookie / Upstash token headers. Client Sentry closes on
+    `mcs:consent-changed` after mid-session withdrawal.
+  - `Cookie preferences` link in public footer AND portal UserMenu so
+    withdrawal is as easy as consent anywhere on the site (GDPR Art. 7(3)).
+  - Privacy policy §8 rewritten with 7-item disclosure table + accurate
+    three-surface Sentry description (server/edge under legitimate
+    interest, client gated behind Analytics).
+  - Fail-closed in production: throws at startup if `CONSENT_AUDIT_SALT`
+    missing or weak; server action refuses cookie write if audit insert
+    fails or `SUPABASE_SERVICE_ROLE_KEY` is unset in prod.
+  - 11 adversarial review findings caught and fixed (critical server/edge
+    Sentry gating, withdrawal path in portal, privacy copy accuracy,
+    banner dismissal only-on-save, audit order inversion, salt
+    fail-closed, rate-limit fail-closed when no IP, chunked auth cookie
+    support, Save/Cancel equal weight, Analytics-checkbox focus-on-open).
+  - Files: `src/lib/consent{,-server}.ts`, `src/app/actions/consent.ts`,
+    `src/components/consent/*` (7 files), `sentry.{client,server,edge}.config.ts`.
+
+**Needs external input before shipping:**
+
+- ⚠️ **Virus scanning on document uploads** — pick a provider (self-hosted
+  ClamAV in a sidecar container vs a hosted scanning API) and wire a
+  webhook that quarantines or rejects on detection. Currently only MIME
+  whitelist + 25 MB cap guard uploads.
+- ⚠️ **Sentry DSN** — set `NEXT_PUBLIC_SENTRY_DSN` + `SENTRY_DSN` in prod
+  env. Code is wired; absent DSN = silent no-op.
+- ⚠️ **Upstash Redis credentials** — set `UPSTASH_REDIS_REST_URL` +
+  `UPSTASH_REDIS_REST_TOKEN`. `src/lib/ratelimit.ts` currently returns
+  `success: true` with a warn log when env vars are missing; production
+  without them means rate limits are OFF.
+- ⚠️ **`CONSENT_AUDIT_SALT`** — set to a 32+ byte secret in production
+  env. Prevents the consent-audit `ip_hash` / `user_agent_hash` columns
+  from being rainbow-tableable with the published fallback salt. The
+  server action will throw at startup if missing in production.
+- ⚠️ **Email deliverability** — SPF, DKIM, and DMARC DNS records on the
+  sending domain (mechanisedtz.com). Without them, transactional emails
+  (magic links, notifications, email-change confirmations) land in spam.
+
+**Not started:**
+
+- ❌ **Playwright E2E scaffolding + critical-path smoke tests** — zero
+  automated tests today. Should cover: magic-link sign-in → create
+  request → upload document → send message → admin reply → status
+  change → notification.
+- ❌ **axe + Lighthouse a11y audit pass** — ARIA labels + focus traps are
+  in place on dialogs (CommandPalette, Dialog, UserMenu, NotificationBell,
+  PreferenceCenter) but a full page-by-page audit + fix pass hasn't run.
+- ❌ **Audit log viewer** — admin UI that reads `consent_log` (consent
+  events with pseudonymised identifiers) + `audit_log` (app-level write
+  audit from `write_audit` RPC). Both tables exist; no admin surface.
+- ❌ **Session rotation UI** — list + revoke active Supabase sessions in
+  Settings. Supabase exposes the auth sessions table; needs a DELETE flow.
+- ❌ **Backup/restore runbook + drill** — Supabase takes automatic
+  backups; nobody has done a restore to verify.
+- ❌ **Monitoring/alerting** — no uptime monitor, no SLO dashboards,
+  nothing pages ops when the app goes down.
+- ❌ **Penetration test** — third-party.
+- ❌ **Real-device mobile test** — browser emulator ≠ iOS Safari / Android
+  Chrome. Freight ops work from phones.
+
+### Cleanup pass (✅ shipped 2026-11-28)
+
+Five-reviewer adversarial audit (dead code, duplication, over-abstraction,
+dependency hygiene, stale comments) ran on top of `ca8cbd16` as workflow
+`wf_ab694b98-080`. 62 candidate findings surfaced; 34 survived the verify
+phase. Applied 22 in this pass; 12 larger refactors deferred (see below).
+
+**Applied (quick wins + small consolidations):**
+
+| Category | Fix |
+|---|---|
+| Tooling | `npm run lint` fixed (`next lint` removed in Next 16 → `eslint .`); `@eslint/eslintrc` dead devDep removed |
+| Env | `CONSENT_AUDIT_SALT` added to `.env.example` and DEPLOYMENT.md (prod boot would crash without it) |
+| Dead code | `FetchOutcome` collapsed to `ok ∨ error` (stale-branch never constructed); `isTableMissing` scaffolding deleted from advisories.ts now the migration is live; `RequestInsert` unused export removed; `MessageComposerEditor` dead re-export removed; `ApiError.retryable` + `RETRYABLE_STATUSES` removed (never read); `LimitResult.{remaining,enabled}` removed (never read); `callbackUrl` signature simplified (removed dead `"reset-password"` union arm) |
+| Duplication | `isValidEmail` hoisted to `src/lib/email-validate.ts` so Footer + apiValidation share one implementation (prior Footer copy lacked the 254-char cap) |
+| Consistency | Vessel congestion thresholds extracted to `CONGESTION_AMBER_AT` + `CONGESTION_RED_AT` + `classifyCongestion()` in vessels.ts; PortStatusWidget + ChipStrip now share them so the two widgets cannot contradict each other |
+| Stale copy | 9 files rewritten to drop dead Chunk-N references + outdated promises: settings lede (said notification prefs were future), dashboard docstring (said Chunk-5 widgets would "drop in"), portal layout JSDoc, CommandPalette (promised Chunk-7+ dynamic entries that never arrived), FacilityGridWidget (promised Chunk-9 admin override), vessels cache (cited Chunk-10 admin), email-fanout comment, request-detail docstring, user-visible HS-search empty state (said "later chunk") |
+| Docs | SQL comment added above `organizations` + `organization_members` tables noting they're reserved for future multi-tenant work (both have RLS + types but no app surface today) |
+
+**Deferred to a follow-up cleanup commit** (each worth its own review, blast radius too wide for this pass):
+
+- **D1 — FormField primitive**: extract `<FieldLabel>` + `<TextInput size>` + `<TextArea>` to `src/components/ui/FormField.tsx`; migrate 14 FIELD call sites + 12 LABEL call sites currently copy-pasted across ProfileForm, EmailChangeForm, AdvisoryForm, NewRequestForm, AuthForm, ResetPasswordForm, calculators, QuoteEstimator, QuoteWizard, DocumentChecklistPanel, PreferenceCenter, UserMenu, AdminControls, DangerZone.
+- **D2 — EditorToolbarButton + useRichEditor**: three TipTap editors (BriefEditor, AdvisoryForm, MessageComposer) each declare the same toolbar button component + near-identical StarterKit/Placeholder setup.
+- **D3 — Server-action guards**: extract `requireAdmin()`, `requireConfigured()`, `zodFieldError()` helpers; current 2-line auth+config preamble repeats 5× in advisories actions and ~16× across all server actions.
+- **D5 — Pill primitive**: shared dot-pill shell for StatusPill (requests), StatusPill + CongestionPill (PortStatusWidget), and the inline open/closed badge (FacilityGridWidget) — all reinvent the same `inline-flex ... rounded-pill ...` + `size-1.5 rounded-pill` dot pattern with their own tone maps.
+- **D6 — getOwnerEmailContext helper**: dedup the `createAdminClient + profiles.select(dashboard_prefs) + withDefaults` block between the two email notifier paths (`notifyOwnerByEmail` for messages, `notifyStatusChange` for admin status changes).
+- **D7 — enforceDualRateLimit helper**: dual-axis per-email/per-IP rate-limit block repeats 4× (signUp, signIn, requestPasswordReset, changeEmail) with only bucket names / limits / noun-phrase differing; `clientIp()` also triplicated.
+- **D8 — sanitizeHtml.ts**: consolidate DOMPurify `sanitize()` presets (advisory tags vs message tags, both with `ALLOW_DATA_ATTR: false`) in one file so trust-boundary audits see both allowlists together.
+- **D9 — fetchJsonCached helper**: 3 data fetchers (markets, weather, holidays) reimplement the same `fetch(url, { signal: AbortSignal.timeout(5_000), next: { revalidate } })` try/catch.
+- **D11 — WidgetEyebrow**: 11 inline copies of the `text-[10.5px] leading-none font-bold tracking-[0.14em] text-mute` eyebrow class across widgets and portal pages.
+- **F6 — organizations/organization_members** (option b): if multi-tenant work is actively de-scoped, drop the tables + types + recursion-fix migration. Kept as scaffolding for now with the SQL comment added above.
+- **F7 — ApiError** (max tidiness): the current pass dropped `retryable`; `status` and `field` are kept because the JSDoc advertises them and the cost of keeping is near-zero. Can be stripped further if a future decision confirms no retry UX is planned.
+
+The deferred set is roughly a full session's work — the biggest items (D1, D2, D5) touch 10-30 files each and need their own review.
 
 ### MVP exit criteria (met)
 
@@ -637,12 +751,8 @@ their own request, then an admin viewing `/portal/admin` and replying.
       / HS codes / currency / lane / duty / docs checklist / PDF merge
 - [x] RLS as the authoritative gate on every table
 
-Ready for 5-10 friendly pilot users. For a public launch, work the
-"Sturdiness audit" list in order (RLS cross-user verification first).
-- **Chunk 5** — AIS vessel ingest + Port/Border/ICD/Weighbridge widgets.
-- **Chunk 6** — Tools grid (CBM, chargeable weight, container fit, currency,
-  incoterms, HS, PDF merge).
-- **Chunk 7** — Requests create/list/detail shell.
-- **Chunk 8** — Documents + TipTap editor + messages + status pipeline.
-- **Chunk 9** — Notifications + admin inbox.
-- **Chunk 10** — Polish, legal, settings, data export, delete-my-account.
+Ready for 5-10 friendly pilot users. For a public launch, finish the
+Tier 2 items above — the five ⚠️ external-input items are the ones that
+unblock the rest; without them we'd be shipping to production with rate
+limits disabled, errors not reaching Sentry, email in spam folders, and
+compliance-audit evidence that's reversible to the original IPs.

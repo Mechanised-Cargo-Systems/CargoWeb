@@ -10,9 +10,7 @@ import { cn } from "@/lib/cn";
  *
  * Open/closed is deliberate: no AIS, no third-party API. The posted
  * operating hours get translated into a live "open now · until 18:00" or
- * "closed · opens tomorrow 06:00" badge. Honest and reliable — and the
- * admin UI in Chunk 9 adds an override for days a facility is unexpectedly
- * closed (strike, system down).
+ * "closed · opens tomorrow 06:00" badge. Honest and reliable.
  */
 function FacilityGrid({ facilities, heading, eyebrow }: { facilities: Facility[]; heading: string; eyebrow: string }) {
   return (

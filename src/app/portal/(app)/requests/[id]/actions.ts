@@ -294,7 +294,7 @@ async function fanOutMessageNotification(requestId: string, authorId: string): P
 
     // Email the request owner only when an admin replied AND the owner has
     // opted in to message emails. Admins see the thread in their inbox view;
-    // no separate email digest in Chunk 9.
+    // no separate email digest.
     if (!authorIsOwner && isEmailConfigured()) {
       await notifyOwnerByEmail(request.created_by, request.title, request.id);
     }

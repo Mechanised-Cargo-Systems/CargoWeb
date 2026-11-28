@@ -24,14 +24,14 @@ export const metadata: Metadata = {
 };
 
 /**
- * Dashboard — the portal's control-tower view. Widget framework (Chunk 4):
- * every widget is its own server component wrapped in Suspense, so one
- * slow source only slows its own tile — the shell and other widgets paint
- * immediately. Port/border/ICD widgets drop in during Chunk 5.
+ * Dashboard — the portal's control-tower view. Each widget is its own
+ * server component wrapped in Suspense so a single slow upstream (AIS,
+ * currency CDN, weather API, facility feeds) only delays its own tile;
+ * the shell and the other widgets paint immediately.
  */
 export default async function DashboardPage() {
   // User read follows the same defensive if-block pattern as the layout.
-  let email = "demo@mechanisedtz.com";
+  let email = "demo@mechanisedcargo.com";
   let demoMode = true;
   let recentRequests: RequestRow[] = [];
   let needsTermsAcceptance = false;

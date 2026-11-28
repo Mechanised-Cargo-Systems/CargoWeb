@@ -38,6 +38,13 @@ create table public.profiles (
 );
 
 -- organizations ───────────────────────────────────────────────────────────────
+-- NOTE: `organizations` + `organization_members` are reserved for future
+-- multi-tenant work. No app surface reads or writes them today; every
+-- request stays pinned to its creator via `requests.created_by`, and
+-- `requests.organization_id` is always null. RLS policies in rls.sql and TS
+-- types in src/lib/supabase/types.ts shadow the tables so adding the UI
+-- later doesn't need a recursion-fix round-trip (see
+-- 20261125000001_fix_rls_recursion.sql).
 create table public.organizations (
   id         uuid primary key default gen_random_uuid(),
   name       text not null,

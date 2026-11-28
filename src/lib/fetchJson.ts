@@ -12,16 +12,14 @@
 
 export class ApiError extends Error {
   readonly status: number | null;
+  /** Server-named offending input when the error is a validation failure. */
   readonly field: string | null;
-  /** True for timeouts and transient server errors where a retry may help. */
-  readonly retryable: boolean;
 
-  constructor(message: string, options: { status?: number | null; field?: string | null; retryable?: boolean } = {}) {
+  constructor(message: string, options: { status?: number | null; field?: string | null } = {}) {
     super(message);
     this.name = "ApiError";
     this.status = options.status ?? null;
     this.field = options.field ?? null;
-    this.retryable = options.retryable ?? false;
   }
 }
 
@@ -38,8 +36,6 @@ function messageFrom(body: ErrorBody | null, fallback: string): { message: strin
   }
   return { message: fallback, field: null };
 }
-
-const RETRYABLE_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 
 /**
  * POST a JSON payload and return the parsed JSON response.
@@ -66,7 +62,7 @@ export async function postJson<T>(
 
   if (!response.ok) {
     const { message, field } = messageFrom(body, fallbackError);
-    throw new ApiError(message, { status: response.status, field, retryable: RETRYABLE_STATUSES.has(response.status) });
+    throw new ApiError(message, { status: response.status, field });
   }
   if (body === null) {
     throw new ApiError(fallbackError, { status: response.status });
@@ -77,7 +73,7 @@ export async function postJson<T>(
 /** Map low-level fetch failures (timeout, offline, DNS…) to a readable ApiError. */
 function toNetworkError(error: unknown): ApiError {
   if (error instanceof DOMException && (error.name === "TimeoutError" || error.name === "AbortError")) {
-    return new ApiError("The request timed out. Check your connection and try again.", { retryable: true });
+    return new ApiError("The request timed out. Check your connection and try again.");
   }
-  return new ApiError("Network error — check your connection and try again.", { retryable: true });
+  return new ApiError("Network error — check your connection and try again.");
 }

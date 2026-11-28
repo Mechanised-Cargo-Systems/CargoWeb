@@ -7,13 +7,10 @@ import { Card } from "../ui/Card";
 import { Button } from "../ui/Button";
 import { AnimatedField } from "../ui/AnimatedField";
 import { CookiePreferencesLink } from "../consent/CookiePreferencesLink";
+import { isValidEmail } from "@/lib/email-validate";
 
 const MAILCHIMP_ACTION =
   "https://app.us19.list-manage.com/subscribe/post?u=e504830cbe1d11fa566fb2057&id=ff1aa516f8&f_id=00ba92e3f0";
-
-function isValidEmail(value: string) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
-}
 
 export function Footer() {
   const [email, setEmail] = useState("");

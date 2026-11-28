@@ -12,12 +12,10 @@ import { cn } from "@/lib/cn";
  * Global ⌘K palette. The portal's primary navigation shortcut — jump to any
  * page, trigger a quick action, run sign-out, without touching the mouse.
  *
- * Chunk 3 scope: nav items + sign-out. Chunk 7+ add dynamic entries: recent
- * requests, matching documents, HS code lookups. Each added command only
- * needs an entry here — the shell is generic.
- *
- * Trigger: ⌘K / Ctrl+K anywhere in the portal, or clicking the pill-nav
- * trigger button.
+ * Renders every entry in `portalNavItems` plus a sign-out action. Extended by
+ * adding a `<Command.Item>` (static) or a new `<Command.Group>` fed by a
+ * data source. Trigger: ⌘K / Ctrl+K anywhere in the portal, or clicking the
+ * pill-nav trigger button.
  */
 export function CommandPalette({ triggerClassName }: { triggerClassName?: string }) {
   const [open, setOpen] = useState(false);

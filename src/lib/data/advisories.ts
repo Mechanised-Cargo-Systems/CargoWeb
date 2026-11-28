@@ -14,29 +14,6 @@ import type { Database } from "@/lib/supabase/types";
 
 export type AdvisoryRow = Database["public"]["Tables"]["advisories"]["Row"];
 
-/**
- * A "table not in schema cache" or "relation does not exist" error means the
- * advisories migration hasn't been applied yet (expected before first deploy
- * and whenever a dev clones fresh). We want the page to degrade cleanly —
- * MDX posts still render on the public feed, the admin page still loads —
- * rather than log on every request. This matcher lets us silently swallow
- * exactly that class of error; real schema problems still surface.
- */
-function isTableMissing(message: string): boolean {
-  return /schema cache|relation .* does not exist/i.test(message);
-}
-
-/** Warn once per process so the dev notices to run the migration, but
- *  subsequent renders don't repeat the log. */
-const warnedOnce = new Set<string>();
-function warnMissingTable(scope: string): void {
-  if (warnedOnce.has(scope)) return;
-  warnedOnce.add(scope);
-  console.warn(
-    `[${scope}] advisories table missing — apply supabase/migrations/20261126000001_advisories.sql in the SQL Editor to enable DB-backed advisories. MDX posts still render.`,
-  );
-}
-
 /** Only published rows — what the member-facing feed renders. */
 export async function listPublishedAdvisories(): Promise<AdvisoryRow[]> {
   const supabase = await createClient();
@@ -46,11 +23,7 @@ export async function listPublishedAdvisories(): Promise<AdvisoryRow[]> {
     .eq("published", true)
     .order("published_at", { ascending: false });
   if (error) {
-    if (isTableMissing(error.message)) {
-      warnMissingTable("data.advisories.listPublished");
-    } else {
-      console.error("[data.advisories.listPublished]", error.message);
-    }
+    console.error("[data.advisories.listPublished]", error.message);
     return [];
   }
   return data ?? [];
@@ -64,11 +37,7 @@ export async function listAllAdvisories(): Promise<AdvisoryRow[]> {
     .select("*")
     .order("updated_at", { ascending: false });
   if (error) {
-    if (isTableMissing(error.message)) {
-      warnMissingTable("data.advisories.listAll");
-    } else {
-      console.error("[data.advisories.listAll]", error.message);
-    }
+    console.error("[data.advisories.listAll]", error.message);
     return [];
   }
   return data ?? [];
@@ -83,11 +52,7 @@ export async function getAdvisoryBySlug(slug: string): Promise<AdvisoryRow | nul
     .eq("slug", slug)
     .maybeSingle();
   if (error) {
-    if (isTableMissing(error.message)) {
-      warnMissingTable("data.advisories.getBySlug");
-    } else {
-      console.error("[data.advisories.getBySlug]", error.message);
-    }
+    console.error("[data.advisories.getBySlug]", error.message);
     return null;
   }
   return data;
@@ -102,11 +67,7 @@ export async function getAdvisoryById(id: string): Promise<AdvisoryRow | null> {
     .eq("id", id)
     .maybeSingle();
   if (error) {
-    if (isTableMissing(error.message)) {
-      warnMissingTable("data.advisories.getById");
-    } else {
-      console.error("[data.advisories.getById]", error.message);
-    }
+    console.error("[data.advisories.getById]", error.message);
     return null;
   }
   return data;

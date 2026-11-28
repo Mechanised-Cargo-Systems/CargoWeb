@@ -1,4 +1,4 @@
-import { getVessels, isCargoLike } from "@/lib/data/vessels";
+import { getVessels, isCargoLike, classifyCongestion, CONGESTION_AMBER_AT, CONGESTION_RED_AT, type CongestionLevel } from "@/lib/data/vessels";
 import { PORTS } from "@/lib/data/operations";
 import { statusFor } from "@/lib/data/timeTz";
 import { Widget } from "./Widget";
@@ -34,7 +34,7 @@ export async function PortStatusWidget() {
           const vessels = snapshot[port.id as "dar" | "tanga" | "mtwara"] ?? [];
           const cargoCount = vessels.filter((v) => isCargoLike(v.shipType)).length;
           const status = statusFor(port.windows);
-          const congestion = congestionLevel(cargoCount);
+          const congestion = classifyCongestion(cargoCount);
           return (
             <div key={port.id} className="flex items-center justify-between gap-3 border-t border-line pt-2.5 first:border-none first:pt-0">
               <div className="flex min-w-0 flex-col">
@@ -66,12 +66,6 @@ export async function PortStatusWidget() {
   );
 }
 
-function congestionLevel(cargoCount: number): "green" | "amber" | "red" {
-  if (cargoCount >= 9) return "red";
-  if (cargoCount >= 5) return "amber";
-  return "green";
-}
-
 function StatusPill({ children, tone }: { children: React.ReactNode; tone: "ink" | "red" | "mute" }) {
   return (
     <span
@@ -101,7 +95,7 @@ function CongestionPill({
   vesselOk,
   count,
 }: {
-  level: "green" | "amber" | "red";
+  level: CongestionLevel;
   vesselOk: boolean;
   count: number;
 }) {
@@ -112,13 +106,13 @@ function CongestionPill({
   const tone =
     !vesselOk ? "mute" :
     sparseAis ? "mute" :
-    level === "green" ? "green" :
-    level === "amber" ? "amber" : "red";
+    level === "clear" ? "green" :
+    level === "moderate" ? "amber" : "red";
   const label = !vesselOk ? "no feed" : sparseAis ? "no AIS data" : `${count} vsl`;
   const title =
     !vesselOk ? "Vessel feed unavailable; operating hours shown above." :
     sparseAis ? "Free AIS tier returned no reports for this window — East Africa coverage is sparse; this isn't a port-is-empty signal." :
-    `${count} vessels in port + anchorage (AIS). Rule: ≤4 → Green, 5-8 → Amber, ≥9 → Red (cargo-class vessels only).`;
+    `${count} vessels in port + anchorage (AIS). Rule: <${CONGESTION_AMBER_AT} → Green, ${CONGESTION_AMBER_AT}-${CONGESTION_RED_AT - 1} → Amber, ≥${CONGESTION_RED_AT} → Red (cargo-class vessels only).`;
   return (
     <span
       title={title}

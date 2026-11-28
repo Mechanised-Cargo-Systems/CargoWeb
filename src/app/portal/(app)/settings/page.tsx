@@ -47,8 +47,8 @@ export default async function SettingsPage() {
           Account & data.
         </h1>
         <p className="text-[14px] leading-[1.55] font-normal text-mute">
-          Profile basics plus data-export and account-delete controls. Dashboard and notification preferences
-          land here in a future chunk.
+          Manage your profile, account email, notification preferences, and data-export or account-delete
+          controls.
         </p>
       </header>
 

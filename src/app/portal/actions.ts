@@ -22,15 +22,17 @@ export type ActionResult<T = null> =
  * Build the auth callback URL from the live request headers rather than
  * baseURL — dev clicks land at localhost, prod clicks land at production,
  * no env juggling. Still falls back to baseURL if proxy headers are absent.
+ * The `nextParam` is where the user lands after the callback redeems the
+ * magic link; non-portal paths are coerced to /portal/dashboard so a
+ * poisoned `next` can't bounce the user off-site.
  */
-async function callbackUrl(path: "callback" | "reset-password", nextParam?: string): Promise<string> {
+async function callbackUrl(nextParam?: string): Promise<string> {
   const hdrs = await headers();
   const host = hdrs.get("host");
   const proto = hdrs.get("x-forwarded-proto") ?? (host?.includes("localhost") ? "http" : "https");
   const origin = host ? `${proto}://${host}` : baseURL;
   const safeNext = nextParam && nextParam.startsWith("/portal") ? nextParam : "/portal/dashboard";
-  const query = path === "callback" ? `?next=${encodeURIComponent(safeNext)}` : "";
-  return `${origin}/portal/auth/${path}${query}`;
+  return `${origin}/portal/auth/callback?next=${encodeURIComponent(safeNext)}`;
 }
 
 async function clientIp(): Promise<string> {
@@ -107,7 +109,7 @@ export async function signUp(formData: FormData): Promise<ActionResult<{ email: 
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
-    options: { emailRedirectTo: await callbackUrl("callback", next) },
+    options: { emailRedirectTo: await callbackUrl(next) },
   });
   if (error) {
     console.error("[auth.signUp]", error.message);
@@ -194,7 +196,7 @@ export async function requestPasswordReset(formData: FormData): Promise<ActionRe
 
   const supabase = await createClient();
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: await callbackUrl("callback", "/portal/reset-password"),
+    redirectTo: await callbackUrl("/portal/reset-password"),
   });
   if (error) {
     console.error("[auth.requestPasswordReset]", error.message);
@@ -251,7 +253,7 @@ export async function resendConfirmation(formData: FormData): Promise<ActionResu
   const { error } = await supabase.auth.resend({
     type: "signup",
     email,
-    options: { emailRedirectTo: await callbackUrl("callback") },
+    options: { emailRedirectTo: await callbackUrl() },
   });
   if (error) console.error("[auth.resendConfirmation]", error.message);
   // Same enumeration-safe pattern: always report success.

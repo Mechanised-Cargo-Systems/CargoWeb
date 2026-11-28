@@ -60,6 +60,23 @@ export function isCargoLike(shipType: number | null): boolean {
 }
 
 /**
+ * Congestion thresholds for the Dar port congestion pill. Shared between
+ * PortStatusWidget and ChipStrip so a tweak in one place rolls to both; the
+ * two widgets would otherwise contradict each other (one "busy", one
+ * "moderate") on the same vessel count.
+ */
+export const CONGESTION_AMBER_AT = 5;
+export const CONGESTION_RED_AT = 9;
+
+export type CongestionLevel = "clear" | "moderate" | "busy";
+
+export function classifyCongestion(cargoCount: number): CongestionLevel {
+  if (cargoCount >= CONGESTION_RED_AT) return "busy";
+  if (cargoCount >= CONGESTION_AMBER_AT) return "moderate";
+  return "clear";
+}
+
+/**
  * Open the AIS stream, listen for `COLLECT_MS`, return what arrived. Never
  * throws — all failure modes resolve to an errorOutcome so the UI only has
  * one error branch to render.
@@ -167,8 +184,8 @@ async function collectSnapshot(apiKey: string): Promise<FetchOutcome<VesselSnaps
 }
 
 /**
- * Cached vessel snapshot — 5-minute TTL, tagged so Chunk 10's admin can
- * force-refresh if something looks off.
+ * Cached vessel snapshot — 5-minute TTL, tagged "vessels" so an admin tool
+ * can invalidate it via revalidateTag when one lands.
  */
 export const getVessels = unstable_cache(
   async (): Promise<FetchOutcome<VesselSnapshot>> => {

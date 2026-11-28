@@ -21,10 +21,10 @@ export const metadata: Metadata = {
 };
 
 /**
- * Request detail — Chunk 8 wires in the three real surfaces: TipTap brief
- * editor, document upload + viewer, and the messages thread. All three
- * fetch per-request data in parallel; signed URLs for documents are built
- * server-side so the browser never sees the private storage keys.
+ * Request detail page. The three surfaces — TipTap brief editor, document
+ * upload + viewer, messages thread — fetch their per-request data in
+ * parallel; signed URLs for documents are built server-side so the browser
+ * never sees the private storage keys.
  */
 export default async function RequestDetailPage({
   params,

@@ -8,7 +8,9 @@ import { buildMetadata } from "@/lib/seo";
  * Portal section layout. The public Nav/Footer step aside for /portal/* (see
  * their pathname guard), and this layout owns a minimal top bar: logo back to
  * the marketing site, theme toggle. The authenticated shell with the bottom
- * floating pill nav lands in Chunk 3 on top of this layout.
+ * floating pill nav (PortalPillNav + CommandPalette + NotificationBell) lives
+ * in src/app/portal/(app)/layout.tsx and sits on top of this one for every
+ * signed-in route.
  */
 export const metadata: Metadata = buildMetadata({
   title: "Client Portal",

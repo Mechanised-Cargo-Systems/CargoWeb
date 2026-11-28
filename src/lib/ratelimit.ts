@@ -7,13 +7,11 @@ import { Redis } from "@upstash/redis";
  * upload, etc.).
  *
  * **Graceful fallback:** if the Upstash env vars aren't set (first-time local
- * dev, CI, or a partial environment), we return a limiter that always allows.
- * This keeps the dev loop snappy without silently going to production with
- * rate limiting disabled — the warning-once log and the `enabled: false` flag
- * on every result both surface the gap.
+ * dev, CI, or a partial environment), we return a limiter that always allows
+ * and `warnOnce()` surfaces the gap in the server log.
  */
 
-type LimitResult = { success: boolean; remaining: number; reset: number; enabled: boolean };
+type LimitResult = { success: boolean; reset: number };
 
 const envUrl = process.env.UPSTASH_REDIS_REST_URL;
 const envToken = process.env.UPSTASH_REDIS_REST_TOKEN;
@@ -71,10 +69,10 @@ export async function rateLimit(spec: RateLimitSpec, identifier: string): Promis
   const limiter = getLimiter(spec.bucket, spec.limit, spec.window);
   if (!limiter) {
     warnOnce();
-    return { success: true, remaining: spec.limit, reset: 0, enabled: false };
+    return { success: true, reset: 0 };
   }
   const result = await limiter.limit(identifier);
-  return { success: result.success, remaining: result.remaining, reset: result.reset, enabled: true };
+  return { success: result.success, reset: result.reset };
 }
 
 /**

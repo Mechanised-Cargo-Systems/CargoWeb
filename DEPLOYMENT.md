@@ -26,11 +26,11 @@ users. Keep dev chaotic; keep prod clean.
    Each should succeed with no errors. Re-run if interrupted — all are
    idempotent.
 4. **Authentication → URL Configuration**:
-   - Site URL: `https://mechanisedtz.com`
+   - Site URL: `https://mechanisedcargo.com`
    - Redirect URLs: add exactly
      ```
-     https://mechanisedtz.com/portal/auth/callback
-     https://mechanisedtz.com/portal/**
+     https://mechanisedcargo.com/portal/auth/callback
+     https://mechanisedcargo.com/portal/**
      ```
 5. **Authentication → Emails → SMTP Settings**: enable Custom SMTP; see §2
    below for values (do §2 first and come back).
@@ -54,9 +54,9 @@ Email arrives, click confirms, land on dashboard, no errors.
 Sandbox was fine for dev — it only lands in Mailtrap's test inbox. Production
 needs real delivery to real inboxes.
 
-1. Mailtrap → **Email Sending → Sending Domains → Add domain** → `mechanisedtz.com`.
+1. Mailtrap → **Email Sending → Sending Domains → Add domain** → `mechanisedcargo.com`.
 2. Mailtrap gives you three DNS records (SPF / DKIM / DMARC). Add them to
-   your DNS provider (whoever hosts mechanisedtz.com's zone). Wait for
+   your DNS provider (whoever hosts mechanisedcargo.com's zone). Wait for
    Mailtrap to verify — usually 5-30 minutes.
 3. Mailtrap → **Email Sending → <your domain> → Integration → SMTP**. Copy:
    - Host: `live.smtp.mailtrap.io`
@@ -65,11 +65,11 @@ needs real delivery to real inboxes.
    - Password: the long string shown (NOT the API token used by `MAILTRAP_TOKEN`
      in our env — they're different credentials)
 4. Paste those into Supabase (§1 step 5) under SMTP Settings:
-   - Sender email: `noreply@mechanisedtz.com`
+   - Sender email: `noreply@mechanisedcargo.com`
    - Sender name: `Mechanised Cargo Systems`
 
 **Verify §2 by:** triggering a password-reset email to a real inbox from
-the deployed portal. It should arrive from `noreply@mechanisedtz.com` within
+the deployed portal. It should arrive from `noreply@mechanisedcargo.com` within
 ~30 seconds, land in the main inbox (not spam), SPF and DKIM pass in the
 headers.
 
@@ -108,17 +108,20 @@ rate-limit counters, vessel-feed quotas, or error reports.
    - `AISSTREAM_API_KEY` (optional)
    - `MAILTRAP_TOKEN` (API token; separate from the SMTP creds used by
      Supabase)
-   - `MAIL_FROM="Mechanised Cargo Systems <noreply@mechanisedtz.com>"`
+   - `MAIL_FROM="Mechanised Cargo Systems <noreply@mechanisedcargo.com>"`
    - `NEXT_PUBLIC_MAPBOX_TOKEN`
-   - `NEXT_PUBLIC_SITE_URL=https://mechanisedtz.com`
+   - `NEXT_PUBLIC_SITE_URL=https://mechanisedcargo.com`
    - `NEXT_PUBLIC_SENTRY_DSN` + `SENTRY_DSN` (optional)
+   - `CONSENT_AUDIT_SALT` (**required** — 16+ characters; generate with
+     `openssl rand -base64 32`; absence crashes the server at first consent
+     action import)
    - `SINAY_API_KEY`, `SINAY_API_URL` (when tracking is live)
-4. **Settings → Domains**: add `mechanisedtz.com` and `www.mechanisedtz.com`.
+4. **Settings → Domains**: add `mechanisedcargo.com` and `www.mechanisedcargo.com`.
    Vercel gives you the DNS records; add to your DNS provider. Wait for
    propagation (usually <15 min).
 5. Deploy.
 
-**Verify §4 by:** `https://mechanisedtz.com` loads over HTTPS, no mixed
+**Verify §4 by:** `https://mechanisedcargo.com` loads over HTTPS, no mixed
 content warnings, every public page renders, portal sign-in flow completes
 end-to-end.
 
@@ -130,12 +133,12 @@ end-to-end.
    Supabase project with two real user UUIDs. The `do $$ ... $$` block must
    raise `PASS`, not `FAIL`. Also run the manual UI checklist at the bottom
    of that file.
-2. Hit `https://mechanisedtz.com` with [securityheaders.com](https://securityheaders.com)
+2. Hit `https://mechanisedcargo.com` with [securityheaders.com](https://securityheaders.com)
    and confirm you get at least an A. The response should include
    `Strict-Transport-Security`, `X-Frame-Options`, `X-Content-Type-Options`,
    `Referrer-Policy`, `Permissions-Policy`, and
    `Content-Security-Policy-Report-Only`.
-3. Hit `https://mechanisedtz.com` with [Mozilla Observatory](https://observatory.mozilla.org/)
+3. Hit `https://mechanisedcargo.com` with [Mozilla Observatory](https://observatory.mozilla.org/)
    for a second opinion on headers + TLS.
 4. Open the deployed portal in a fresh incognito, right-click → Inspect →
    Network tab → confirm the Supabase service-role key is **never** present
