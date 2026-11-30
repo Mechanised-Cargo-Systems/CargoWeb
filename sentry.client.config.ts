@@ -48,6 +48,10 @@ const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
 if (dsn && hasAnalyticsConsent()) {
   Sentry.init({
     dsn,
+    integrations: [
+      // send console.log, console.warn, and console.error calls as logs to Sentry
+      Sentry.consoleLoggingIntegration({ levels: ["log", "warn", "error"] }),
+    ],
     tracesSampleRate: 0.1,
     replaysSessionSampleRate: 0,
     replaysOnErrorSampleRate: 1.0,
