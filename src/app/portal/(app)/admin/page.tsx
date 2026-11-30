@@ -75,12 +75,20 @@ export default async function AdminInboxPage({
               Inbound requests.
             </h1>
           </div>
-          <Link
-            href="/portal/admin/advisories"
-            className="inline-flex items-center gap-2 rounded-pill border border-line bg-surface px-4 py-2 text-[12.5px] leading-none font-extrabold text-ink no-underline hover:border-red hover:text-redink"
-          >
-            Manage advisories →
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/portal/admin/advisories"
+              className="inline-flex items-center gap-2 rounded-pill border border-line bg-surface px-4 py-2 text-[12.5px] leading-none font-extrabold text-ink no-underline hover:border-red hover:text-redink"
+            >
+              Manage advisories →
+            </Link>
+            <Link
+              href="/portal/admin/ratelimits"
+              className="inline-flex items-center gap-2 rounded-pill border border-line bg-surface px-4 py-2 text-[12.5px] leading-none font-extrabold text-ink no-underline hover:border-red hover:text-redink"
+            >
+              Rate limits →
+            </Link>
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter inbox">

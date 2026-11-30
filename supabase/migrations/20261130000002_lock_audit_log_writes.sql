@@ -1,0 +1,26 @@
+-- ─────────────────────────────────────────────────────────────────────────────
+-- 20261130000002_lock_audit_log_writes.sql
+-- Re-closes a hole opened by 20261130000001_fix_role_grants.sql.
+--
+-- That migration's broad `grant all on all tables in schema public to
+-- anon, authenticated` was necessary to fix "permission denied for table X"
+-- on a project whose migrations didn't inherit Supabase's usual default
+-- grants — but it ALSO silently re-granted INSERT/UPDATE/DELETE on
+-- `audit_log`, undoing the explicit lockdown at the end of
+-- 20261124000001_schema.sql:
+--
+--   revoke insert, update, delete on public.audit_log from anon, authenticated;
+--
+-- `audit_log` is append-only by design — the only legitimate write path is
+-- the SECURITY DEFINER `write_audit()` function, specifically so a
+-- compromised RLS policy elsewhere can never forge or erase an audit trail
+-- entry under someone else's identity. Re-asserting that revoke here.
+--
+-- SELECT is untouched (RLS still gates which rows are visible — see
+-- 20261124000002_rls.sql's `audit_admin_read` policy and the self-read
+-- policy added alongside this file).
+--
+-- Safe to re-run.
+-- ─────────────────────────────────────────────────────────────────────────────
+
+revoke insert, update, delete on public.audit_log from anon, authenticated;

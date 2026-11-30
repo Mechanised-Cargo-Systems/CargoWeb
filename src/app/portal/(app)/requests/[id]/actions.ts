@@ -7,6 +7,7 @@ import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
 import { rateLimit, formatResetDelta } from "@/lib/ratelimit";
 import { createNotifications, listAdminUserIds } from "@/lib/data/notifications";
 import { sendEmail, isEmailConfigured } from "@/lib/email";
+import { scanFile } from "@/lib/virusscan";
 import { company, baseURL } from "@/content/site";
 import type { ActionResult } from "@/app/portal/actions";
 
@@ -61,6 +62,16 @@ export async function uploadDocument(formData: FormData): Promise<ActionResult<{
   const limit = await rateLimit({ bucket: "upload:user", limit: 20, window: "1 m" }, userData.user.id);
   if (!limit.success) {
     return { ok: false, error: { message: `Too many uploads at once. Try again in ${formatResetDelta(limit.reset)}.` } };
+  }
+
+  // Scan BEFORE anything touches storage — see src/lib/virusscan.ts for why
+  // this runs ahead of the upload rather than async afterward. `clean` is
+  // `null` when the scan didn't run at all (no API key, provider error);
+  // only an explicit `false` blocks the upload.
+  const scan = await scanFile(file);
+  if (scan.clean === false) {
+    console.warn("[docs.upload] rejected — threat detected:", scan.threatName);
+    return { ok: false, error: { message: "This file was flagged by malware scanning and can't be uploaded." } };
   }
 
   // Storage path convention matches the RLS policy from the schema:

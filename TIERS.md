@@ -36,15 +36,22 @@ from under you.
 
 **⚠️ One item this list missed entirely:** `CONSENT_AUDIT_SALT` — added by the cleanup-pass commit (`e98182f9`) after this tier doc was last written. Production throws at boot without it. Not optional, not on the original list, needs to be in Vercel's prod env.
 
-**❌ Still open** (unchanged from the original list):
+**✅ Shipped 2026-11-30** (this session — code-only items; none need external credentials to work):
+
+| # | Item | Where |
+|---|---|---|
+| 20/27 | Virus scanning on uploads | `src/lib/virusscan.ts` (Cloudmersive), wired into `uploadDocument` before storage write. **Inactive until `CLOUDMERSIVE_API_KEY` is set** — fails open with a loud log, by design (see file header for the reasoning) |
+| 23 | Rate-limit admin visibility | `/portal/admin/ratelimits` — per-identifier lookup across all known buckets, backed by `getRecentLimitHits()` in `ratelimit.ts` |
+| 24 | Session rotation / sign-out everywhere | Settings → Security — `signOutEverywhere()` calls Supabase `auth.signOut({ scope: "global" })` |
+| 26 | Audit log viewer for users | Settings → Recent Activity — `listMyAuditLog()` + new `audit_self_read` RLS policy (migration `20261130000003`) |
+
+**⚠️ Also fixed in passing:** the grant-fix migration (`20261130000001`) had re-opened direct INSERT/UPDATE/DELETE on `audit_log` for `anon`/`authenticated`, undoing the schema's intentional append-only lockdown. Closed by `20261130000002_lock_audit_log_writes.sql` — **run this migration too**, it wasn't part of the original fix.
+
+**❌ Still open:**
 
 - **18 — Playwright E2E suite (L).** Zero tests. Biggest single risk-closer.
 - **19 — Lighthouse / axe a11y audit (M).**
-- **20 / 27 — Virus scanning on uploads (M, duplicate entries merged).** MIME + size whitelist only; no scan. Decision needed on provider (see prior turn — Cloudmersive vs. self-hosted ClamAV).
-- **21 — Supabase backups verified (S).** Need to decide tier + run a restore drill once live.
-- **23 — Rate-limit admin visibility (M).** Low priority, can wait.
-- **24 — Session rotation / sign-out everywhere (S).**
-- **26 — Audit log viewer for users (M).**
+- **21 — Supabase backups verified (S).** Not code — a plan-tier decision + a manual restore drill once live.
 
 ## Tier 3 — V1 features (add after pilot validates demand)
 

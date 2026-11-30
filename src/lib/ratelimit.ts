@@ -33,6 +33,20 @@ function warnOnce() {
   }
 }
 
+let warnedUnreachable = false;
+function warnUnreachable(error: unknown) {
+  if (warnedUnreachable) return;
+  warnedUnreachable = true;
+  // This is distinct from warnOnce() above: env vars ARE present, but the
+  // actual Redis call failed — wrong token, wrong URL/region, project
+  // swapped to a new Upstash account with a typo'd key, a transient outage.
+  // Every caller of rateLimit() (signup, signin, upload, messages, email
+  // change, consent writes) used to let this throw straight through the
+  // server action into Next's uncaught-error boundary — a credentials typo
+  // in Upstash shouldn't be able to 500 every rate-limited action in the app.
+  console.error("[ratelimit] Upstash call failed — failing OPEN (allowing the request). Fix the credentials:", error);
+}
+
 const redis = enabled
   ? new Redis({ url: envUrl!, token: envToken! })
   : null;
@@ -71,8 +85,72 @@ export async function rateLimit(spec: RateLimitSpec, identifier: string): Promis
     warnOnce();
     return { success: true, reset: 0 };
   }
-  const result = await limiter.limit(identifier);
-  return { success: result.success, reset: result.reset };
+  try {
+    const result = await limiter.limit(identifier);
+    if (!result.success) recordHit(spec.bucket, identifier);
+    return { success: result.success, reset: result.reset };
+  } catch (error) {
+    // Credentials present but the call itself failed — never let a rate
+    // limiter outage turn into a 500 for the feature it was protecting.
+    warnUnreachable(error);
+    return { success: true, reset: 0 };
+  }
+}
+
+// ── Tier 2 #23: per-identifier visibility for debugging ─────────────────────
+//
+// @upstash/ratelimit's own Redis keys are an internal implementation detail
+// (and differ by algorithm), so rather than parse them we keep our own
+// small, app-owned record of denials under a key format we control. A flat
+// 24h TTL (independent of each bucket's actual window) is deliberate — this
+// is a debugging aid ("was this identifier rate-limited recently?"), not a
+// precise reset-time oracle; the `reset` field already in LimitResult covers
+// the precise case for the caller that got denied.
+
+const ADMIN_VISIBILITY_TTL_SECONDS = 24 * 60 * 60;
+
+/** Every bucket name used anywhere in the app. Update when adding a new
+ *  `rateLimit()` call site — the admin lookup page can only check buckets
+ *  it knows about. */
+export const KNOWN_RATE_LIMIT_BUCKETS = [
+  "auth:signup:email", "auth:signup:ip",
+  "auth:signin:email", "auth:signin:ip",
+  "auth:reset:email", "auth:reset:ip",
+  "auth:resend:email",
+  "settings:email-change:email", "settings:email-change:ip",
+  "upload:user",
+  "message:user",
+  "consent-write",
+] as const;
+
+function recordHit(bucket: string, identifier: string): void {
+  if (!redis) return;
+  void redis
+    .set(`admin:limited:${bucket}:${identifier}`, Date.now(), { ex: ADMIN_VISIBILITY_TTL_SECONDS })
+    .catch((err) => console.warn("[ratelimit.recordHit]", err));
+}
+
+type KnownBucket = (typeof KNOWN_RATE_LIMIT_BUCKETS)[number];
+
+export interface RecentLimitHit {
+  bucket: KnownBucket;
+  limitedAtMs: number;
+}
+
+/** For the admin "was this identifier rate-limited?" lookup. Checks every
+ *  known bucket for this exact identifier string — an admin typing an email
+ *  won't surface a hit recorded under that user's UUID (upload/message
+ *  buckets key on user id, not email), which is a real limitation of having
+ *  several identifier schemes; good enough for a debugging aid. */
+export async function getRecentLimitHits(identifier: string): Promise<RecentLimitHit[]> {
+  if (!redis) return [];
+  const results = await Promise.all(
+    KNOWN_RATE_LIMIT_BUCKETS.map(async (bucket) => {
+      const value = await redis!.get<number>(`admin:limited:${bucket}:${identifier}`).catch(() => null);
+      return value ? { bucket, limitedAtMs: value } : null;
+    }),
+  );
+  return results.filter((r): r is RecentLimitHit => r !== null).sort((a, b) => b.limitedAtMs - a.limitedAtMs);
 }
 
 /**

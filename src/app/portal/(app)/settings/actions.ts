@@ -168,6 +168,22 @@ export async function acceptTerms(): Promise<ActionResult<null>> {
 }
 
 /**
+ * Tier 2 #24 — sign out of every session, not just this device.
+ *
+ * `scope: "global"` revokes every refresh token issued to this user, on
+ * every device, not just the one calling this action — no admin API or
+ * extra privileges needed, Supabase handles it entirely from the user's
+ * own session. The right move after "I think my account was accessed from
+ * somewhere I didn't expect," which `signOut()`'s single-device default
+ * doesn't cover.
+ */
+export async function signOutEverywhere(): Promise<never> {
+  const supabase = await createClient();
+  await supabase.auth.signOut({ scope: "global" });
+  redirect("/portal?error=signed_out_everywhere");
+}
+
+/**
  * Serialize everything the user can see about themselves into one JSON
  * payload — their profile, their requests, their messages (even internal
  * ones they authored), their uploaded-document metadata. Client turns the

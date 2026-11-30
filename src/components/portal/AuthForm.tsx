@@ -36,6 +36,8 @@ const ERROR_MESSAGES: Record<string, string> = {
     "That confirmation link was processed in a different browser than the one you signed up with. Your account IS confirmed — just sign in below with the email and password you chose.",
   account_deleted:
     "Your account has been permanently deleted. You can create a new one anytime below.",
+  signed_out_everywhere:
+    "You've been signed out on every device. Sign in again below.",
 };
 
 const FIELD =
