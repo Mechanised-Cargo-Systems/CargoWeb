@@ -5,7 +5,7 @@ export const company = {
   name: "Mechanised Cargo Systems (T) LTD",
   shortName: "Mechanised",
   role: "Logistics Body",
-  email: "seaoperations@mechanisedtz.com",
+  email: "seaoperations@mechanisedcargo.com",
   location: "Dar es Salaam, Tanzania",
   founded: 1991,
   timezone: "Africa/Dar_es_Salaam",
@@ -14,7 +14,7 @@ export const company = {
 export const bookCallUrl = "https://calendly.com/abzyjani/new-meeting";
 
 // Falls back to the production domain; override per-environment via NEXT_PUBLIC_SITE_URL.
-export const baseURL = process.env.NEXT_PUBLIC_SITE_URL || "https://mechanisedtz.com";
+export const baseURL = process.env.NEXT_PUBLIC_SITE_URL || "https://mechanisedcargo.com";
 
 export type NavIcon =
   | "home"

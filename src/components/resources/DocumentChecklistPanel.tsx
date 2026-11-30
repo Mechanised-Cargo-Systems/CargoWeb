@@ -91,7 +91,7 @@ export function DocumentChecklistPanel({ initialResult }: DocumentChecklistPanel
             : []),
         ],
         disclaimer:
-          "General guidance generated on mechanisedtz.com — your assigned clearing agent confirms the exact list for your consignment.",
+          "General guidance generated on mechanisedcargo.com — your assigned clearing agent confirms the exact list for your consignment.",
       });
     } catch (error) {
       console.error("Checklist PDF failed:", error);

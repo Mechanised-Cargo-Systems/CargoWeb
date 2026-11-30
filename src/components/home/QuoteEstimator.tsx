@@ -123,7 +123,7 @@ export function QuoteEstimator() {
           },
         ],
         disclaimer:
-          "Indicative estimate generated on mechanisedtz.com from ballpark lane rates — not a binding offer. Final pricing is confirmed by our team before booking.",
+          "Indicative estimate generated on mechanisedcargo.com from ballpark lane rates — not a binding offer. Final pricing is confirmed by our team before booking.",
       });
     } catch (error) {
       console.error("Estimate PDF failed:", error);
@@ -134,7 +134,7 @@ export function QuoteEstimator() {
   }
 
   const mailBody = result
-    ? `Hi, I'd like a firm quote for:\n\nMode: ${MODE_LABELS[result.mode]}\nDestination: ${result.lane.label}\nCargo type: ${CARGO_TYPE_LABELS[result.cargoType]}\nIndicative estimate: ${formatUsd(result.costLowUsd)}–${formatUsd(result.costHighUsd)}\n\n(Sent from the mechanisedtz.com estimator)`
+    ? `Hi, I'd like a firm quote for:\n\nMode: ${MODE_LABELS[result.mode]}\nDestination: ${result.lane.label}\nCargo type: ${CARGO_TYPE_LABELS[result.cargoType]}\nIndicative estimate: ${formatUsd(result.costLowUsd)}–${formatUsd(result.costHighUsd)}\n\n(Sent from the mechanisedcargo.com estimator)`
     : "";
 
   return (

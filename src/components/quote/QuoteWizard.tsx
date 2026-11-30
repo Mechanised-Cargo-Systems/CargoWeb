@@ -73,7 +73,7 @@ export function QuoteWizard({ services }: { services: QuoteService[] }) {
           { heading: "Your request", rows: summary.map((row) => [row.k, row.v] as [string, string]) },
           { note: "Our team replies by email, typically within one business day." },
         ],
-        disclaimer: `Quote request submitted on mechanisedtz.com. Reference it when following up with ${company.email}.`,
+        disclaimer: `Quote request submitted on mechanisedcargo.com. Reference it when following up with ${company.email}.`,
       });
     } catch (error) {
       console.error("Quote request PDF failed:", error);

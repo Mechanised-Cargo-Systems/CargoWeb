@@ -19,7 +19,7 @@ import { MailtrapClient } from "mailtrap";
 const TOKEN = process.env.MAILTRAP_TOKEN;
 const INBOX_ID = process.env.MAILTRAP_INBOX_ID;
 
-const MAIL_FROM = process.env.MAIL_FROM || "Mechanised Cargo Systems <noreply@mechanisedtz.com>";
+const MAIL_FROM = process.env.MAIL_FROM || "Mechanised Cargo Systems <noreply@mechanisedcargo.com>";
 
 export function isEmailConfigured(): boolean {
   return Boolean(TOKEN);

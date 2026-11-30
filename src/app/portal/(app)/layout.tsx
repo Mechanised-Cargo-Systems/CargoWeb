@@ -22,7 +22,7 @@ import { listNotifications } from "@/lib/data/notifications";
  * vars land, this branch never executes.
  */
 export default async function AuthedPortalLayout({ children }: { children: React.ReactNode }) {
-  let userEmail = "demo@mechanisedtz.com";
+  let userEmail = "demo@mechanisedcargo.com";
   let userId = "";
   let demoMode = true;
   let initialNotifications: NotificationItem[] = [];

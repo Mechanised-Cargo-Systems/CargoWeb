@@ -675,7 +675,7 @@ input/credentials from you before they can ship; ❌ not started.
   from being rainbow-tableable with the published fallback salt. The
   server action will throw at startup if missing in production.
 - ⚠️ **Email deliverability** — SPF, DKIM, and DMARC DNS records on the
-  sending domain (mechanisedtz.com). Without them, transactional emails
+  sending domain (mechanisedcargo.com). Without them, transactional emails
   (magic links, notifications, email-change confirmations) land in spam.
 
 **Not started:**
