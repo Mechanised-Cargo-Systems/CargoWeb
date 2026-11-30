@@ -47,9 +47,29 @@ function warnUnreachable(error: unknown) {
   console.error("[ratelimit] Upstash call failed — failing OPEN (allowing the request). Fix the credentials:", error);
 }
 
-const redis = enabled
-  ? new Redis({ url: envUrl!, token: envToken! })
-  : null;
+let redis: Redis | null = null;
+if (enabled) {
+  try {
+    redis = new Redis({ url: envUrl!, token: envToken! });
+  } catch (error) {
+    // @upstash/redis validates the URL at construction and THROWS on a bad
+    // one — most commonly when UPSTASH_REDIS_REST_URL was set to the native
+    // `redis://...:6379` connection string instead of the `https://...upstash.io`
+    // REST endpoint (the Upstash dashboard shows the two separately, and only
+    // the REST pair works with @upstash/redis). This runs at module top level,
+    // so an uncaught throw here crashes EVERY route that imports this file —
+    // document upload included — at import time, before the try/catch inside
+    // rateLimit() can ever run. Fail open loudly instead; rate limiting stays
+    // disabled until the REST credentials are corrected.
+    console.error(
+      "[ratelimit] Upstash Redis client construction failed — rate limiting DISABLED. " +
+      "UPSTASH_REDIS_REST_URL must be the https:// REST endpoint (NOT redis://host:6379) " +
+      "and UPSTASH_REDIS_REST_TOKEN the REST token:",
+      error,
+    );
+    redis = null;
+  }
+}
 
 const limiters = new Map<string, Ratelimit>();
 
