@@ -39,6 +39,10 @@ function narrowUrlToPath(url: string | undefined): string | undefined {
 if (dsn) {
   Sentry.init({
     dsn,
+    integrations: [
+      // send console.log, console.warn, and console.error calls as logs to Sentry
+      Sentry.consoleLoggingIntegration({ levels: ["log", "warn", "error"] }),
+    ],
     tracesSampleRate: 0.1,
     beforeSend(event) {
       const headers = event.request?.headers;
