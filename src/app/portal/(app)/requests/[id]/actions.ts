@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
-import DOMPurify from "isomorphic-dompurify";
+import { sanitizeMessageHtml } from "@/lib/sanitize";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
 import { rateLimit, formatResetDelta } from "@/lib/ratelimit";
 import { createNotifications, listAdminUserIds } from "@/lib/data/notifications";
@@ -193,15 +193,12 @@ export async function postMessage(formData: FormData): Promise<ActionResult<{ id
     return { ok: false, error: { message: `Slow down a touch — try again in ${formatResetDelta(limit.reset)}.` } };
   }
 
-  // Body arrives as HTML from the TipTap composer — sanitize through
-  // DOMPurify with a strict allowlist. The allowlist IS the security
-  // boundary; any tag not listed here cannot reach the DB.
-  const htmlBody = DOMPurify.sanitize(parsed.data.body, {
-    ALLOWED_TAGS: ["p", "br", "strong", "em", "u", "ul", "ol", "li", "a", "code", "blockquote"],
-    ALLOWED_ATTR: ["href", "target", "rel"],
-    ALLOW_DATA_ATTR: false,
-  });
-  // DOMPurify leaves plain text as-is, so a composer that sends raw text
+  // Body arrives as HTML from the TipTap composer — sanitize through a strict
+  // allowlist. The allowlist IS the security boundary; any tag not listed there
+  // cannot reach the DB. (See src/lib/sanitize.ts for why this is sanitize-html
+  // and not DOMPurify/jsdom.)
+  const htmlBody = sanitizeMessageHtml(parsed.data.body);
+  // Plain text passes through unchanged, so a composer that sends raw text
   // (e.g. a scripted client, or a future fallback) still produces a safe
   // string — the empty result from an all-stripped message is caught below.
   if (!htmlBody.trim()) {

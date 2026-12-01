@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import DOMPurify from "isomorphic-dompurify";
+import { sanitizeAdvisoryHtml } from "@/lib/sanitize";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
 import { currentUserIsAdmin } from "@/lib/data/admin";
 import { slugify } from "@/lib/data/advisories";
@@ -22,21 +22,9 @@ type AdvisoryUpdate = Database["public"]["Tables"]["advisories"]["Update"];
  * dangerouslySetInnerHTML, so this file is the trust boundary.
  */
 
-const ALLOWED_TAGS = [
-  "p", "br", "strong", "em", "u", "ul", "ol", "li",
-  "a", "code", "pre", "blockquote",
-  "h1", "h2", "h3", "h4",
-  "hr",
-];
-const ALLOWED_ATTR = ["href", "target", "rel"];
-
-function sanitize(html: string): string {
-  return DOMPurify.sanitize(html, {
-    ALLOWED_TAGS,
-    ALLOWED_ATTR,
-    ALLOW_DATA_ATTR: false,
-  });
-}
+// Sanitization lives in src/lib/sanitize.ts (sanitize-html, not DOMPurify/jsdom
+// — see that file for the production ERR_REQUIRE_ESM crash this avoids).
+const sanitize = sanitizeAdvisoryHtml;
 
 const AdvisorySchema = z.object({
   title: z.string().trim().min(1, "Title is required.").max(200),
