@@ -53,6 +53,10 @@ if (dsn) {
           if (narrowed) event.request.url = narrowed;
           else delete event.request.url;
         }
+        if (event.request?.data) delete event.request.data;
+        if (event.breadcrumbs) {
+          event.breadcrumbs = event.breadcrumbs.map((b) => ({ ...b, data: undefined }));
+        }
       }
 
       if (headers) {

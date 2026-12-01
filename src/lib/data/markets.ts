@@ -51,8 +51,15 @@ async function fetchJsdelivr(url: string, timeoutMs: number): Promise<JsdelivrPa
 }
 
 export async function getMarkets(): Promise<FetchOutcome<MarketsSnapshot>> {
-  const primary = await fetchJsdelivr(PRIMARY_URL, 5_000);
-  const payload = primary ?? (await fetchJsdelivr(FALLBACK_URL, 5_000));
+  // Fetch primary + fallback in parallel and prefer the primary. Both responses
+  // are cached for an hour (revalidate above), so after warmup both are served
+  // from Next's fetch cache; on a cold cache this caps latency at one timeout
+  // instead of two chained ones. Prefer primary (jsdelivr, publishes TZS).
+  const [primary, fallback] = await Promise.all([
+    fetchJsdelivr(PRIMARY_URL, 5_000),
+    fetchJsdelivr(FALLBACK_URL, 5_000),
+  ]);
+  const payload = primary ?? fallback;
 
   if (!payload?.usd) {
     return errorOutcome("Couldn't reach the currency source.");

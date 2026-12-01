@@ -72,6 +72,12 @@ if (dsn) {
           if (narrowed) event.request.url = narrowed;
           else delete event.request.url;
         }
+        // Request body (server-action form payloads) and breadcrumb data can
+        // carry PII — drop them when analytics consent is absent.
+        if (event.request?.data) delete event.request.data;
+        if (event.breadcrumbs) {
+          event.breadcrumbs = event.breadcrumbs.map((b) => ({ ...b, data: undefined }));
+        }
       }
 
       // Always scrub secrets, after the consent check.

@@ -40,16 +40,19 @@ export default async function RequestDetailPage({
   }
 
   const { id } = await params;
-  const request = await getRequest(id);
-  if (!request) notFound();
 
-  // Fetch everything the detail page needs in parallel.
-  const [user, docs, messages, isAdmin] = await Promise.all([
+  // Fetch everything the detail page needs in one parallel round-trip —
+  // including the request itself (docs/messages for a nonexistent id just come
+  // back empty under RLS, so there's no harm starting them before the
+  // notFound() check).
+  const [request, user, docs, messages, isAdmin] = await Promise.all([
+    getRequest(id),
     getCachedUser(),
     listDocuments(id),
     listMessages(id),
     currentUserIsAdmin(),
   ]);
+  if (!request) notFound();
   const currentUserId = user?.id ?? "";
   const claimedEmail = request.assigned_to ? await emailFor(request.assigned_to) : null;
 
