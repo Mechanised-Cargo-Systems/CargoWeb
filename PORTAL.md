@@ -5,11 +5,11 @@ fresh session can pick up without re-deriving context.
 
 ## Status
 
-- **Current phase:** Tier 2 — Production readiness (in progress)
-- **Last commit:** `ca8cbd16` — "Build client portal, cookie consent, and marketing polish" (on `main`)
-- **Last verified build:** 39 pages, build/tsc/lint clean (2026-11-27)
-- **Migrations applied in Supabase:** all 7 (`schema`, `rls`, `storage`, `seed_admin`, `fix_rls_recursion`, `advisories`, `consent_log`)
-- **Per-tier progress:** see "Tier status" section below
+- **Current phase:** Tier 2 — Production readiness (most code shipped; see AUDIT.md "Progress log" for the authoritative status + commit map)
+- **Live status (2026-12-01):** deployed on mechanisedcargo.com. Both production bugs fixed (upload/admin Oops = jsdom sanitizer swap `d187f5b2`; confirmation-email localhost = Supabase Auth config). Four pillars hardened: Sentry everywhere, throw-safe `requireUser`/`requireAdmin` on every action, instant-nav loading + optimistic/realtime messaging, advisories gating + CSP report collection.
+- **Last verified build:** build + lint clean after every batch (2026-12-01)
+- **Migrations:** base 7 applied. **Pending on prod:** `20261130000002/03/04`, `20261201000001/02/03/04` (notifications- + messages-realtime are required for the live bell + thread).
+- **Per-tier progress:** see "Tier status" section below and AUDIT.md
 
 ## Design decisions (locked for the portal)
 
@@ -625,8 +625,17 @@ submit before editor mounted, Ctrl+Enter double-post race.
 
 ### Tier 2 — Production readiness (🚧 in progress)
 
-Items marked ✅ are shipped & committed in `ca8cbd16`; ⚠️ need external
-input/credentials from you before they can ship; ❌ not started.
+**Update 2026-12-01 — most of Tier 2's code is now shipped** (commits
+`1f706ee3`, `d187f5b2`, `dd747021`, `32f23f00`, `401191d2`, `0cfeef16`,
+`24d04b76`). See AUDIT.md "Progress log" for the full item→commit map. In short:
+- ✅ Observability — client/server/edge Sentry + error boundaries + console capture + central reporter.
+- ✅ Security — write_audit anon-revoke, consent-salt soft-fail, Mailtrap sandbox gating, advisories gated to signed-in users, Sentry PII scrub, CSP violation collection (`/api/csp-report`, toward enforced).
+- ✅ Reliability — `requireUser`/`requireAdmin` throw-safe guards on every action, `after()` fan-out, middleware try/catch, getPosts no-throw.
+- ✅ Performance — route loading skeletons, parallel fetches, optimistic + realtime messaging; notifications already optimistic + realtime.
+- ⏳ Needs you: deploy + run pending migrations; set `CLOUDMERSIVE_API_KEY` to activate upload virus scanning; flip CSP to enforced after watching the report logs.
+- ◻️ Still open: Playwright E2E, Lighthouse/axe a11y, backup drill, user audit-log viewer, source-map upload, pentest, real-device test.
+
+The original Tier-2 breakdown below predates this work — treat AUDIT.md as authoritative.
 
 **Shipped:**
 
