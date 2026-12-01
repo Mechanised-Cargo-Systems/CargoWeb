@@ -1,4 +1,5 @@
 import { errorOutcome, freshOutcome, type FetchOutcome } from "./types";
+import { fetchJsonCached } from "./fetchJson";
 
 /**
  * Daily exchange rates sourced from fatkun's currency-api on jsdelivr — a
@@ -35,29 +36,14 @@ interface JsdelivrPayload {
   usd?: Record<string, number>;
 }
 
-async function fetchJsdelivr(url: string, timeoutMs: number): Promise<JsdelivrPayload | null> {
-  try {
-    const res = await fetch(url, {
-      signal: AbortSignal.timeout(timeoutMs),
-      // Cache for an hour — the source only publishes daily, so an hour of
-      // staleness is well inside the source's own resolution.
-      next: { revalidate: 3600 },
-    });
-    if (!res.ok) return null;
-    return (await res.json()) as JsdelivrPayload;
-  } catch {
-    return null;
-  }
-}
-
 export async function getMarkets(): Promise<FetchOutcome<MarketsSnapshot>> {
   // Fetch primary + fallback in parallel and prefer the primary. Both responses
-  // are cached for an hour (revalidate above), so after warmup both are served
-  // from Next's fetch cache; on a cold cache this caps latency at one timeout
-  // instead of two chained ones. Prefer primary (jsdelivr, publishes TZS).
+  // are cached for an hour, so after warmup both are served from Next's fetch
+  // cache; on a cold cache this caps latency at one timeout instead of two
+  // chained ones. Prefer primary (jsdelivr, publishes TZS).
   const [primary, fallback] = await Promise.all([
-    fetchJsdelivr(PRIMARY_URL, 5_000),
-    fetchJsdelivr(FALLBACK_URL, 5_000),
+    fetchJsonCached<JsdelivrPayload>(PRIMARY_URL, { revalidate: 3600 }),
+    fetchJsonCached<JsdelivrPayload>(FALLBACK_URL, { revalidate: 3600 }),
   ]);
   const payload = primary ?? fallback;
 

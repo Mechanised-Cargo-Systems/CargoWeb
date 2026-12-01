@@ -1,4 +1,5 @@
 import { errorOutcome, freshOutcome, type FetchOutcome } from "./types";
+import { fetchJsonCached } from "./fetchJson";
 
 /**
  * Public holidays for Tanzania and its regional trade partners. Nager.Date
@@ -39,22 +40,18 @@ interface NagerHoliday {
 }
 
 async function fetchYear(year: number): Promise<NagerHoliday[]> {
+  // Holiday calendars don't change mid-year except for extraordinary dates — a
+  // daily cache is plenty and keeps the free API happy. Each country response is
+  // cached independently, so after warmup these are served from Next's fetch
+  // cache rather than re-hitting the API.
   const perCountry = await Promise.all(
-    COUNTRIES.map(async (c) => {
-      try {
-        const res = await fetch(`https://date.nager.at/api/v3/PublicHolidays/${year}/${c.code}`, {
-          signal: AbortSignal.timeout(5_000),
-          // Holiday calendars don't change mid-year except when a country
-          // declares an extraordinary date — a daily refresh is more than
-          // enough, and keeps the free API happy.
-          next: { revalidate: 86_400 },
-        });
-        if (!res.ok) return [];
-        return (await res.json()) as NagerHoliday[];
-      } catch {
-        return [];
-      }
-    }),
+    COUNTRIES.map(
+      async (c) =>
+        (await fetchJsonCached<NagerHoliday[]>(
+          `https://date.nager.at/api/v3/PublicHolidays/${year}/${c.code}`,
+          { revalidate: 86_400 },
+        )) ?? [],
+    ),
   );
   return perCountry.flat();
 }

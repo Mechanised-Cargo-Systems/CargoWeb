@@ -35,7 +35,11 @@ const BOUNDING_BOXES = {
 } as const;
 
 const AIS_URL = "wss://stream.aisstream.io/v0/stream";
-const COLLECT_MS = 6_000;
+const COLLECT_MS = 4_000;
+// Short-circuit the collection window once we've seen this many distinct
+// vessels — well past the "busy" congestion threshold, so a genuinely busy
+// port doesn't make the widget wait out the full window.
+const EARLY_EXIT_AT = 15;
 
 export interface VesselReport {
   mmsi: number;
@@ -164,6 +168,15 @@ async function collectSnapshot(apiKey: string): Promise<FetchOutcome<VesselSnaps
           shipType: shipType ?? existing?.report.shipType ?? null,
         };
         seen.set(mmsi, { report, port });
+
+        // Enough vessels to classify congestion with margin — settle now
+        // instead of waiting out the rest of the window.
+        if (seen.size >= EARLY_EXIT_AT) {
+          clearTimeout(timer);
+          const snapshot: VesselSnapshot = { dar: [], tanga: [], mtwara: [] };
+          for (const { report: r, port: p } of seen.values()) snapshot[p].push(r);
+          finish(freshOutcome(snapshot));
+        }
       } catch {
         // malformed frames happen; just drop them silently.
       }

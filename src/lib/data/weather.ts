@@ -1,4 +1,5 @@
 import { errorOutcome, freshOutcome, type FetchOutcome } from "./types";
+import { fetchJsonCached } from "./fetchJson";
 
 /**
  * Weather at waypoints along the Tanzania logistics corridor. Open-Meteo is
@@ -70,34 +71,29 @@ async function fetchPoint(point: Pick<WeatherPoint, "name" | "latitude" | "longi
     forecast_days: "3",
     timezone: "Africa/Dar_es_Salaam",
   });
-  try {
-    const res = await fetch(`https://api.open-meteo.com/v1/forecast?${params.toString()}`, {
-      signal: AbortSignal.timeout(5_000),
-      // Half an hour is plenty — Open-Meteo updates hourly and we only
-      // display current + daily, which barely shifts within 30 minutes.
-      next: { revalidate: 1800 },
-    });
-    if (!res.ok) return null;
-    const body = (await res.json()) as OpenMeteoResponse;
-    const temp = body.current?.temperature_2m;
-    const code = body.current?.weather_code;
-    if (typeof temp !== "number" || typeof code !== "number") return null;
-    const daily = (body.daily?.time ?? []).map((dateISO, i) => ({
-      dateISO,
-      min: Math.round(body.daily?.temperature_2m_min?.[i] ?? 0),
-      max: Math.round(body.daily?.temperature_2m_max?.[i] ?? 0),
-      conditionCode: body.daily?.weather_code?.[i] ?? 0,
-    }));
-    return {
-      ...point,
-      temperature: Math.round(temp),
-      conditionCode: code,
-      conditionLabel: labelFor(code),
-      daily,
-    };
-  } catch {
-    return null;
-  }
+  // Half an hour is plenty — Open-Meteo updates hourly and we only display
+  // current + daily, which barely shifts within 30 minutes.
+  const body = await fetchJsonCached<OpenMeteoResponse>(
+    `https://api.open-meteo.com/v1/forecast?${params.toString()}`,
+    { revalidate: 1800 },
+  );
+  if (!body) return null;
+  const temp = body.current?.temperature_2m;
+  const code = body.current?.weather_code;
+  if (typeof temp !== "number" || typeof code !== "number") return null;
+  const daily = (body.daily?.time ?? []).map((dateISO, i) => ({
+    dateISO,
+    min: Math.round(body.daily?.temperature_2m_min?.[i] ?? 0),
+    max: Math.round(body.daily?.temperature_2m_max?.[i] ?? 0),
+    conditionCode: body.daily?.weather_code?.[i] ?? 0,
+  }));
+  return {
+    ...point,
+    temperature: Math.round(temp),
+    conditionCode: code,
+    conditionLabel: labelFor(code),
+    daily,
+  };
 }
 
 export async function getWeather(): Promise<FetchOutcome<WeatherPoint[]>> {
