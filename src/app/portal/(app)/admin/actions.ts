@@ -3,10 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
-import { createClient } from "@/lib/supabase/server";
 import { createNotifications } from "@/lib/data/notifications";
 import { sendEmail, isEmailConfigured } from "@/lib/email";
-import { emailFor, currentUserIsAdmin } from "@/lib/data/admin";
+import { emailFor } from "@/lib/data/admin";
+import { requireAdmin } from "@/lib/guards";
 import { reportError } from "@/lib/observability";
 import { company, baseURL } from "@/content/site";
 import { STATUS_LABELS } from "@/lib/data/requests";
@@ -36,9 +36,10 @@ const ChangeStatusSchema = z.object({
 });
 
 export async function adminChangeStatus(formData: FormData): Promise<ActionResult<null>> {
-  if (!(await currentUserIsAdmin())) {
-    return { ok: false, error: { message: "Admin access required." } };
-  }
+  const auth = await requireAdmin();
+  if (!auth.ok) return auth;
+  const { supabase } = auth.data;
+
   const parsed = ChangeStatusSchema.safeParse({
     requestId: formData.get("requestId"),
     status: formData.get("status"),
@@ -47,7 +48,6 @@ export async function adminChangeStatus(formData: FormData): Promise<ActionResul
     return { ok: false, error: { message: parsed.error.issues[0]?.message ?? "Invalid status." } };
   }
 
-  const supabase = await createClient();
   const { data: before } = await supabase
     .from("requests")
     .select("id, title, status, created_by")
@@ -76,19 +76,16 @@ export async function adminChangeStatus(formData: FormData): Promise<ActionResul
 }
 
 export async function adminClaim(formData: FormData): Promise<ActionResult<null>> {
-  if (!(await currentUserIsAdmin())) {
-    return { ok: false, error: { message: "Admin access required." } };
-  }
+  const auth = await requireAdmin();
+  if (!auth.ok) return auth;
+  const { supabase, user } = auth.data;
+
   const requestId = String(formData.get("requestId") ?? "").trim();
   if (!requestId) return { ok: false, error: { message: "Missing request id." } };
 
-  const supabase = await createClient();
-  const { data: userData } = await supabase.auth.getUser();
-  if (!userData.user) return { ok: false, error: { message: "Not signed in." } };
-
   const { error } = await supabase
     .from("requests")
-    .update({ assigned_to: userData.user.id })
+    .update({ assigned_to: user.id })
     .eq("id", requestId);
   if (error) {
     console.error("[admin.claim]", error.message);
@@ -100,13 +97,13 @@ export async function adminClaim(formData: FormData): Promise<ActionResult<null>
 }
 
 export async function adminUnassign(formData: FormData): Promise<ActionResult<null>> {
-  if (!(await currentUserIsAdmin())) {
-    return { ok: false, error: { message: "Admin access required." } };
-  }
+  const auth = await requireAdmin();
+  if (!auth.ok) return auth;
+  const { supabase } = auth.data;
+
   const requestId = String(formData.get("requestId") ?? "").trim();
   if (!requestId) return { ok: false, error: { message: "Missing request id." } };
 
-  const supabase = await createClient();
   const { error } = await supabase
     .from("requests")
     .update({ assigned_to: null })

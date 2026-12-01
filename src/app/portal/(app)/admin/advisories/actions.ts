@@ -4,8 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { sanitizeAdvisoryHtml } from "@/lib/sanitize";
-import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
-import { currentUserIsAdmin } from "@/lib/data/admin";
+import { requireAdmin } from "@/lib/guards";
 import { slugify } from "@/lib/data/advisories";
 import type { Database } from "@/lib/supabase/types";
 import type { ActionResult } from "@/app/portal/actions";
@@ -35,8 +34,9 @@ const AdvisorySchema = z.object({
 });
 
 export async function createAdvisory(formData: FormData): Promise<ActionResult<{ id: string; slug: string }>> {
-  if (!isSupabaseConfigured()) return { ok: false, error: { message: "Portal isn't configured yet." } };
-  if (!(await currentUserIsAdmin())) return { ok: false, error: { message: "Admin access required." } };
+  const auth = await requireAdmin();
+  if (!auth.ok) return auth;
+  const { supabase, user } = auth.data;
 
   const parsed = AdvisorySchema.safeParse({
     title: formData.get("title"),
@@ -49,10 +49,6 @@ export async function createAdvisory(formData: FormData): Promise<ActionResult<{
     const issue = parsed.error.issues[0];
     return { ok: false, error: { message: issue?.message ?? "Invalid input.", field: String(issue?.path?.[0] ?? "") } };
   }
-
-  const supabase = await createClient();
-  const { data: userData } = await supabase.auth.getUser();
-  if (!userData.user) return { ok: false, error: { message: "Not signed in." } };
 
   const sanitisedBody = sanitize(parsed.data.body_html);
   if (!sanitisedBody.trim()) {
@@ -77,7 +73,7 @@ export async function createAdvisory(formData: FormData): Promise<ActionResult<{
       summary: parsed.data.summary,
       body_html: sanitisedBody,
       tag: parsed.data.tag || null,
-      author_id: userData.user.id,
+      author_id: user.id,
       published: false,
     })
     .select("id, slug")
@@ -93,8 +89,9 @@ export async function createAdvisory(formData: FormData): Promise<ActionResult<{
 }
 
 export async function updateAdvisory(formData: FormData): Promise<ActionResult<null>> {
-  if (!isSupabaseConfigured()) return { ok: false, error: { message: "Portal isn't configured yet." } };
-  if (!(await currentUserIsAdmin())) return { ok: false, error: { message: "Admin access required." } };
+  const auth = await requireAdmin();
+  if (!auth.ok) return auth;
+  const { supabase } = auth.data;
 
   const id = String(formData.get("id") ?? "").trim();
   if (!id) return { ok: false, error: { message: "Missing advisory id." } };
@@ -116,7 +113,6 @@ export async function updateAdvisory(formData: FormData): Promise<ActionResult<n
     return { ok: false, error: { message: "The body became empty after sanitisation — add some real content.", field: "body_html" } };
   }
 
-  const supabase = await createClient();
   const updates: AdvisoryUpdate = {
     title: parsed.data.title,
     summary: parsed.data.summary,
@@ -153,12 +149,12 @@ export async function updateAdvisory(formData: FormData): Promise<ActionResult<n
 }
 
 export async function publishAdvisory(formData: FormData): Promise<ActionResult<null>> {
-  if (!isSupabaseConfigured()) return { ok: false, error: { message: "Portal isn't configured yet." } };
-  if (!(await currentUserIsAdmin())) return { ok: false, error: { message: "Admin access required." } };
+  const auth = await requireAdmin();
+  if (!auth.ok) return auth;
+  const { supabase } = auth.data;
   const id = String(formData.get("id") ?? "").trim();
   if (!id) return { ok: false, error: { message: "Missing advisory id." } };
 
-  const supabase = await createClient();
   // Only stamp published_at the first time; later toggles keep the original date
   // so the feed doesn't re-sort when an admin re-publishes after an edit.
   const { data: current } = await supabase.from("advisories").select("published_at").eq("id", id).maybeSingle();
@@ -177,12 +173,12 @@ export async function publishAdvisory(formData: FormData): Promise<ActionResult<
 }
 
 export async function unpublishAdvisory(formData: FormData): Promise<ActionResult<null>> {
-  if (!isSupabaseConfigured()) return { ok: false, error: { message: "Portal isn't configured yet." } };
-  if (!(await currentUserIsAdmin())) return { ok: false, error: { message: "Admin access required." } };
+  const auth = await requireAdmin();
+  if (!auth.ok) return auth;
+  const { supabase } = auth.data;
   const id = String(formData.get("id") ?? "").trim();
   if (!id) return { ok: false, error: { message: "Missing advisory id." } };
 
-  const supabase = await createClient();
   const { error } = await supabase.from("advisories").update({ published: false }).eq("id", id);
   if (error) {
     console.error("[advisories.unpublish]", error.message);
@@ -199,13 +195,13 @@ const DeleteSchema = z.object({
 });
 
 export async function deleteAdvisory(formData: FormData): Promise<ActionResult<null>> {
-  if (!isSupabaseConfigured()) return { ok: false, error: { message: "Portal isn't configured yet." } };
-  if (!(await currentUserIsAdmin())) return { ok: false, error: { message: "Admin access required." } };
+  const auth = await requireAdmin();
+  if (!auth.ok) return auth;
+  const { supabase } = auth.data;
   const parsed = DeleteSchema.safeParse({ id: formData.get("id"), confirmation: formData.get("confirmation") });
   if (!parsed.success) {
     return { ok: false, error: { message: parsed.error.issues[0]?.message ?? "Confirmation required." } };
   }
-  const supabase = await createClient();
   const { error } = await supabase.from("advisories").delete().eq("id", parsed.data.id);
   if (error) {
     console.error("[advisories.delete]", error.message);
