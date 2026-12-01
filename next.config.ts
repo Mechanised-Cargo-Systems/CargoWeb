@@ -53,6 +53,9 @@ const nextConfig: NextConfig = {
       "base-uri 'self'",
       "object-src 'none'",
       "upgrade-insecure-requests",
+      // Collect violations at /api/csp-report while still report-only, so we can
+      // confirm nothing legitimate breaks before flipping to enforced.
+      "report-uri /api/csp-report",
     ].join("; ");
 
     return [
