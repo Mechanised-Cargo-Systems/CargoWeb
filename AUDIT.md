@@ -8,6 +8,38 @@ on critical/high severity adversarially verified by an independent skeptic).
 
 ---
 
+## Progress log (updated 2026-12-01)
+
+This is the running status of the roadmap below. ✅ = shipped in a commit; ⏳ =
+needs your deploy/dashboard action; ◻️ = still open.
+
+**Both production bugs — FIXED & live:**
+- ✅ Upload Oops / admin status Oops — root cause was `isomorphic-dompurify`→jsdom
+  `ERR_REQUIRE_ESM` at module load; replaced with `sanitize-html` (`src/lib/sanitize.ts`, commit `d187f5b2`). Deployed, confirmed working.
+- ✅ Confirmation-email localhost — fixed by you in Supabase Auth URL config.
+
+**Code — shipped (commits `1f706ee3`, `dd747021`, `32f23f00`, `401191d2`, `0cfeef16`, `24d04b76`):**
+- ✅ Observability: client Sentry (`instrumentation-client.ts`), `error.tsx` + `global-error.tsx` capture, `captureConsoleIntegration` on server/edge/client, `src/lib/observability.ts` reporter wired into swallow points.
+- ✅ Must-fix #6 write_audit revoke from anon · #7 consent-salt soft-fail · #8 Mailtrap sandbox gating.
+- ✅ Reliability: `after()` fan-out · React `cache()` getUser · rate-limit retry cap + timeout · middleware try/catch + scoped matcher + redirect cookies · `getPosts` no-throw · auth-callback error params.
+- ✅ Performance: route `loading.tsx` (instant nav) · parallel markets + request-detail fetches · **optimistic + realtime messaging** (`0cfeef16`).
+- ✅ Security: advisories gated to signed-in users · Sentry PII body/breadcrumb scrub · **CSP violation-collection endpoint** (`24d04b76`, toward enforced).
+- ✅ Architecture: `src/lib/guards.ts` `requireUser`/`requireAdmin` applied to **every** portal server action (throw-safe auth) · data-layer `emailsFor` batch + count queries.
+- ✅ Notifications: already solid (optimistic mark-read + realtime) — verified.
+
+**Needs your action (⏳):**
+- ⏳ Deploy unpushed commits + run the new migrations on prod:
+  `20261130000002/03/04`, `20261201000001/02/03/04` (the Dec-01 `…02` notifications-realtime and `…04` messages-realtime are required for the live bell + thread).
+- ⏳ CSP: watch `/api/csp-report` logs, then flip report-only → enforced in `next.config.ts`.
+- ⏳ Virus scanning (#20/27): set `CLOUDMERSIVE_API_KEY` to activate `src/lib/virusscan.ts`.
+
+**Still open (◻️):**
+- ◻️ Source-map upload for de-minified client stacks (this `@sentry/nextjs` v11 build doesn't expose `withSentryConfig`; server stacks already readable in Vercel logs).
+- ◻️ Playwright E2E (#18) · Lighthouse/axe a11y (#19) · Supabase backup drill (#21) · user audit-log viewer (#26, migration exists) · session-rotation UI (#24 — sign-out-everywhere shipped) · pentest · real-device mobile test.
+- ◻️ Code-quality consolidations (D1 FormField, D2 editor toolbar, D5 Pill — in progress).
+
+---
+
 ## Overall verdict
 
 The application **code** is, with a few sharp exceptions, genuinely well-built: server
