@@ -50,7 +50,16 @@ function warnUnreachable(error: unknown) {
 let redis: Redis | null = null;
 if (enabled) {
   try {
-    redis = new Redis({ url: envUrl!, token: envToken! });
+    redis = new Redis({
+      url: envUrl!,
+      token: envToken!,
+      // Cap retries: @upstash/redis defaults to 5 attempts with exponential
+      // backoff, so a valid-looking-but-wrong REST URL/token blocks every
+      // protected mutation (upload, message, auth) for multiple seconds before
+      // failing open. One retry keeps a transient blip covered without the
+      // multi-second stall.
+      retry: { retries: 1 },
+    });
   } catch (error) {
     // @upstash/redis validates the URL at construction and THROWS on a bad
     // one — most commonly when UPSTASH_REDIS_REST_URL was set to the native
@@ -106,12 +115,20 @@ export async function rateLimit(spec: RateLimitSpec, identifier: string): Promis
     return { success: true, reset: 0 };
   }
   try {
-    const result = await limiter.limit(identifier);
+    // Race the limit check against a hard timeout. Even with retries capped,
+    // a wrong/slow Upstash endpoint shouldn't add latency to a user mutation —
+    // if the limiter can't answer in ~1s, fail open rather than make the user
+    // wait. A rejecting race sentinel keeps the fail-open path identical.
+    const result = await Promise.race([
+      limiter.limit(identifier),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("ratelimit timeout")), 1000)),
+    ]);
     if (!result.success) recordHit(spec.bucket, identifier);
     return { success: result.success, reset: result.reset };
   } catch (error) {
-    // Credentials present but the call itself failed — never let a rate
-    // limiter outage turn into a 500 for the feature it was protecting.
+    // Credentials present but the call failed or timed out — never let a rate
+    // limiter outage turn into a 500 (or multi-second stall) for the feature
+    // it was protecting.
     warnUnreachable(error);
     return { success: true, reset: 0 };
   }
@@ -164,13 +181,19 @@ export interface RecentLimitHit {
  *  several identifier schemes; good enough for a debugging aid. */
 export async function getRecentLimitHits(identifier: string): Promise<RecentLimitHit[]> {
   if (!redis) return [];
-  const results = await Promise.all(
-    KNOWN_RATE_LIMIT_BUCKETS.map(async (bucket) => {
-      const value = await redis!.get<number>(`admin:limited:${bucket}:${identifier}`).catch(() => null);
-      return value ? { bucket, limitedAtMs: value } : null;
-    }),
-  );
-  return results.filter((r): r is RecentLimitHit => r !== null).sort((a, b) => b.limitedAtMs - a.limitedAtMs);
+  try {
+    const results = await Promise.all(
+      KNOWN_RATE_LIMIT_BUCKETS.map(async (bucket) => {
+        const value = await redis!.get<number>(`admin:limited:${bucket}:${identifier}`).catch(() => null);
+        return value ? { bucket, limitedAtMs: value } : null;
+      }),
+    );
+    return results.filter((r): r is RecentLimitHit => r !== null).sort((a, b) => b.limitedAtMs - a.limitedAtMs);
+  } catch (error) {
+    // Admin debugging aid — a Redis hiccup here must not Oops the admin page.
+    console.error("[ratelimit.getRecentLimitHits]", error);
+    return [];
+  }
 }
 
 /**

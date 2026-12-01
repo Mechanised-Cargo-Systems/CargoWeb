@@ -21,8 +21,14 @@ type Metadata = {
 };
 
 function getMDXFiles(dir: string) {
+  // Return [] rather than notFound() on a missing directory. getPosts() is
+  // called from shared/listing contexts (and historically ran in layout-level
+  // code); if src/content is ever excluded from a serverless bundle on Vercel
+  // (the dynamic-FS tracing warning), notFound() here throws during render and
+  // takes the whole route down. An empty list degrades gracefully; the per-slug
+  // detail page is the right place to notFound() a genuinely missing post.
   if (!fs.existsSync(dir)) {
-    notFound();
+    return [];
   }
 
   return fs.readdirSync(dir).filter((file) => path.extname(file) === ".mdx");

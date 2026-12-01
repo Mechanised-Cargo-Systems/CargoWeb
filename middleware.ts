@@ -15,14 +15,9 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: [
-    /*
-     * Match all request paths EXCEPT:
-     *   _next/static       Next's static assets
-     *   _next/image        Image optimizer
-     *   favicon.ico, icon.svg
-     *   anything with a file extension (served from /public)
-     */
-    "/((?!_next/static|_next/image|favicon.ico|icon.svg|.*\\..*).*)",
-  ],
+  // Scoped to the portal only. The session refresh + auth gate are needed
+  // nowhere else, so running them on every marketing page and API route just
+  // added a GoTrue round-trip to public traffic (audit finding). The portal
+  // auth callback and portal API live under these prefixes too.
+  matcher: ["/portal/:path*", "/api/portal/:path*"],
 };

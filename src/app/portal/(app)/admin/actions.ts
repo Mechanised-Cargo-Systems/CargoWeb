@@ -1,11 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createNotifications } from "@/lib/data/notifications";
 import { sendEmail, isEmailConfigured } from "@/lib/email";
 import { emailFor, currentUserIsAdmin } from "@/lib/data/admin";
+import { reportError } from "@/lib/observability";
 import { company, baseURL } from "@/content/site";
 import { STATUS_LABELS } from "@/lib/data/requests";
 import type { RequestStatus } from "@/lib/supabase/types";
@@ -63,8 +65,11 @@ export async function adminChangeStatus(formData: FormData): Promise<ActionResul
     return { ok: false, error: { message: "Couldn't change status." } };
   }
 
-  // Fire-and-forget notification + email to the request owner. Non-fatal.
-  void notifyStatusChange(before.id, before.title, before.created_by, parsed.data.status);
+  // Notify the request owner (in-app + email) AFTER the response is sent, via
+  // after() — a bare `void` promise is frozen when the serverless function
+  // returns, silently dropping the notification/email. Non-fatal (the function
+  // try/catches internally).
+  after(() => notifyStatusChange(before.id, before.title, before.created_by, parsed.data.status));
   revalidatePath(`/portal/requests/${parsed.data.requestId}`);
   revalidatePath("/portal/admin");
   return { ok: true, data: null };
@@ -148,6 +153,6 @@ async function notifyStatusChange(requestId: string, title: string, ownerId: str
       }
     }
   } catch (error) {
-    console.warn("[admin.notifyStatus]", error);
+    reportError("admin.notifyStatus", error);
   }
 }

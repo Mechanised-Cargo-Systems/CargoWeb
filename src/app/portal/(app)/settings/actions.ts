@@ -178,8 +178,12 @@ export async function acceptTerms(): Promise<ActionResult<null>> {
  * doesn't cover.
  */
 export async function signOutEverywhere(): Promise<never> {
-  const supabase = await createClient();
-  await supabase.auth.signOut({ scope: "global" });
+  try {
+    const supabase = await createClient();
+    await supabase.auth.signOut({ scope: "global" });
+  } catch (error) {
+    console.error("[settings.signOutEverywhere]", error);
+  }
   redirect("/portal?error=signed_out_everywhere");
 }
 

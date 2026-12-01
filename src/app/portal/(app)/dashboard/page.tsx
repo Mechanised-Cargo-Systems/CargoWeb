@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import { createClient, getCachedUser, isSupabaseConfigured } from "@/lib/supabase/server";
 import { listRecentRequests } from "@/lib/data/requests";
 import type { RequestRow } from "@/lib/data/requests";
 import { TermsAcceptance } from "@/components/portal/TermsAcceptance";
@@ -36,17 +36,17 @@ export default async function DashboardPage() {
   let recentRequests: RequestRow[] = [];
   let needsTermsAcceptance = false;
   if (isSupabaseConfigured()) {
+    const user = await getCachedUser();
     const supabase = await createClient();
-    const [{ data }, requests, profileResult] = await Promise.all([
-      supabase.auth.getUser(),
+    const [requests, profileResult] = await Promise.all([
       listRecentRequests(5),
       supabase
         .from("profiles")
         .select("terms_accepted_at")
-        .eq("id", (await supabase.auth.getUser()).data.user?.id ?? "")
+        .eq("id", user?.id ?? "")
         .maybeSingle(),
     ]);
-    email = data.user?.email ?? "…";
+    email = user?.email ?? "…";
     demoMode = false;
     recentRequests = requests;
     needsTermsAcceptance = profileResult.data?.terms_accepted_at == null;

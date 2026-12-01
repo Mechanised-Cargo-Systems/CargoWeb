@@ -31,7 +31,8 @@ async function callbackUrl(nextParam?: string): Promise<string> {
   const host = hdrs.get("host");
   const proto = hdrs.get("x-forwarded-proto") ?? (host?.includes("localhost") ? "http" : "https");
   const origin = host ? `${proto}://${host}` : baseURL;
-  const safeNext = nextParam && nextParam.startsWith("/portal") ? nextParam : "/portal/dashboard";
+  const safeNext =
+    nextParam && nextParam.startsWith("/portal") && !nextParam.includes("..") ? nextParam : "/portal/dashboard";
   return `${origin}/portal/auth/callback?next=${encodeURIComponent(safeNext)}`;
 }
 
@@ -169,7 +170,7 @@ export async function signIn(formData: FormData): Promise<ActionResult<{ next: s
     return { ok: false, error: { message: `Email or password doesn't match. Try again, or use 'Forgot password'.${devDetail(error)}` } };
   }
 
-  const safeNext = next && next.startsWith("/portal") ? next : "/portal/dashboard";
+  const safeNext = next && next.startsWith("/portal") && !next.includes("..") ? next : "/portal/dashboard";
   return { ok: true, data: { next: safeNext } };
 }
 
@@ -263,7 +264,14 @@ export async function resendConfirmation(formData: FormData): Promise<ActionResu
 // ── Sign out ──────────────────────────────────────────────────────────────────
 
 export async function signOut(): Promise<never> {
-  const supabase = await createClient();
-  await supabase.auth.signOut();
+  try {
+    const supabase = await createClient();
+    await supabase.auth.signOut();
+  } catch (error) {
+    // A transient auth-endpoint failure shouldn't Oops instead of signing out —
+    // the cookie is cleared on redirect regardless. (redirect() throws
+    // NEXT_REDIRECT, so it stays OUTSIDE the try.)
+    console.error("[auth.signOut]", error);
+  }
   redirect("/portal");
 }

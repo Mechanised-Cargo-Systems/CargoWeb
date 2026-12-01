@@ -18,7 +18,7 @@ export type { RequestBucket } from "./requests.constants";
 
 import type { RequestBucket } from "./requests.constants";
 
-const ACTIVE_STATUSES: RequestStatus[] = ["submitted", "in_review", "quoted", "confirmed", "in_transit"];
+export const ACTIVE_STATUSES: RequestStatus[] = ["submitted", "in_review", "quoted", "confirmed", "in_transit"];
 
 function bucketStatuses(bucket: RequestBucket): RequestStatus[] | null {
   switch (bucket) {
@@ -126,24 +126,38 @@ export async function pendingCount(): Promise<number> {
   const { count, error } = await supabase
     .from("requests")
     .select("*", { count: "exact", head: true })
-    .in("status", ["submitted", "in_review", "quoted", "confirmed", "in_transit"]);
+    .in("status", ACTIVE_STATUSES);
   if (error) return 0;
   return count ?? 0;
 }
 
-/** Summary counts per bucket for the filter chips — single round-trip. */
+/**
+ * Summary counts per bucket for the filter chips.
+ *
+ * Uses one head+count query per bucket (five parallel round-trips) rather than
+ * fetching every row to tally in JS. The old approach pulled the full row set —
+ * fine for a single user, but an admin's RLS scope is EVERY request, so it
+ * would have transferred the entire table (and silently under-counted past any
+ * row cap) on each render. Count queries transfer no rows.
+ */
 export async function countsByBucket(): Promise<Record<RequestBucket, number>> {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("requests").select("status");
-  if (error || !data) {
-    return { active: 0, draft: 0, completed: 0, archived: 0, all: 0 };
-  }
-  const counts: Record<RequestBucket, number> = { active: 0, draft: 0, completed: 0, archived: 0, all: data.length };
-  for (const row of data) {
-    if (row.status === "draft") counts.draft += 1;
-    else if (row.status === "completed") counts.completed += 1;
-    else if (row.status === "archived") counts.archived += 1;
-    else if (ACTIVE_STATUSES.includes(row.status as RequestStatus)) counts.active += 1;
-  }
-  return counts;
+  const countFor = async (statuses: RequestStatus[] | null): Promise<number> => {
+    let query = supabase.from("requests").select("*", { count: "exact", head: true });
+    if (statuses) query = query.in("status", statuses);
+    const { count, error } = await query;
+    if (error) {
+      console.error("[data.requests.counts]", error.message);
+      return 0;
+    }
+    return count ?? 0;
+  };
+  const [active, draft, completed, archived, all] = await Promise.all([
+    countFor(ACTIVE_STATUSES),
+    countFor(["draft"]),
+    countFor(["completed"]),
+    countFor(["archived"]),
+    countFor(null),
+  ]);
+  return { active, draft, completed, archived, all };
 }

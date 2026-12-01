@@ -9,7 +9,7 @@ import { MessagesThread, type MessageItem } from "@/components/portal/requests/M
 import { getRequest } from "@/lib/data/requests";
 import { listDocuments, listMessages } from "@/lib/data/documents.data";
 import { currentUserIsAdmin, emailFor } from "@/lib/data/admin";
-import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import { getCachedUser, isSupabaseConfigured } from "@/lib/supabase/server";
 import { NotConfigured } from "@/components/portal/NotConfigured";
 import { AdminControls } from "@/components/portal/admin/AdminControls";
 import { submitDraft, archiveRequest } from "@/app/portal/(app)/requests/actions";
@@ -44,14 +44,13 @@ export default async function RequestDetailPage({
   if (!request) notFound();
 
   // Fetch everything the detail page needs in parallel.
-  const supabase = await createClient();
-  const [userResult, docs, messages, isAdmin] = await Promise.all([
-    supabase.auth.getUser(),
+  const [user, docs, messages, isAdmin] = await Promise.all([
+    getCachedUser(),
     listDocuments(id),
     listMessages(id),
     currentUserIsAdmin(),
   ]);
-  const currentUserId = userResult.data.user?.id ?? "";
+  const currentUserId = user?.id ?? "";
   const claimedEmail = request.assigned_to ? await emailFor(request.assigned_to) : null;
 
   // Each document's download goes through our own stable route

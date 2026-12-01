@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 import DOMPurify from "isomorphic-dompurify";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
@@ -8,6 +9,7 @@ import { rateLimit, formatResetDelta } from "@/lib/ratelimit";
 import { createNotifications, listAdminUserIds } from "@/lib/data/notifications";
 import { sendEmail, isEmailConfigured } from "@/lib/email";
 import { scanFile } from "@/lib/virusscan";
+import { reportError } from "@/lib/observability";
 import { company, baseURL } from "@/content/site";
 import type { ActionResult } from "@/app/portal/actions";
 
@@ -259,7 +261,10 @@ export async function postMessage(formData: FormData): Promise<ActionResult<{ id
   // flag — otherwise a reply inheriting internal from its parent would still
   // ping the owner about a message they can't see.
   if (!isInternal) {
-    void fanOutMessageNotification(parsed.data.requestId, userData.user.id);
+    // after() keeps the fan-out alive past the response on serverless; a bare
+    // `void` promise would be frozen when the function returns, dropping the
+    // admin notifications + email. Best-effort (the helper try/catches).
+    after(() => fanOutMessageNotification(parsed.data.requestId, userData.user.id));
   }
 
   revalidatePath(`/portal/requests/${parsed.data.requestId}`);
@@ -310,7 +315,7 @@ async function fanOutMessageNotification(requestId: string, authorId: string): P
       await notifyOwnerByEmail(request.created_by, request.title, request.id);
     }
   } catch (error) {
-    console.warn("[messages.fanOut]", error);
+    reportError("messages.fanOut", error);
   }
 }
 
@@ -336,7 +341,7 @@ async function notifyOwnerByEmail(ownerUserId: string, requestTitle: string, req
       text: `The MCS ops team replied on your request "${requestTitle}".\n\nOpen the thread: ${baseURL}/portal/requests/${requestId}\n\nYou can reply directly in the portal; both sides see every message.\n\n${company.name}`,
     });
   } catch (error) {
-    console.warn("[messages.notifyEmail]", error);
+    reportError("messages.notifyEmail", error);
   }
 }
 

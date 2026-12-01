@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import { getCachedUser, isSupabaseConfigured } from "@/lib/supabase/server";
 import { PortalPillNav } from "@/components/portal/PortalPillNav";
 import { NotificationBell, type NotificationItem } from "@/components/portal/NotificationBell";
 import { UserMenu } from "@/components/portal/UserMenu";
@@ -28,13 +28,12 @@ export default async function AuthedPortalLayout({ children }: { children: React
   let initialNotifications: NotificationItem[] = [];
 
   if (isSupabaseConfigured()) {
-    const supabase = await createClient();
-    const { data, error } = await supabase.auth.getUser();
-    if (error || !data.user) {
+    const user = await getCachedUser();
+    if (!user) {
       redirect("/portal");
     }
-    userEmail = data.user.email ?? "unknown";
-    userId = data.user.id;
+    userEmail = user.email ?? "unknown";
+    userId = user.id;
     demoMode = false;
     // Pre-fetch notifications server-side so the bell renders with real
     // unread count on first paint; Realtime takes over for live updates.

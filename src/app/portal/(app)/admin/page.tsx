@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
-import { currentUserIsAdmin, listAdminInbox, emailFor } from "@/lib/data/admin";
+import { currentUserIsAdmin, listAdminInbox, emailsFor } from "@/lib/data/admin";
 import { StatusPill } from "@/components/portal/requests/StatusPill";
 import { NotConfigured } from "@/components/portal/NotConfigured";
 import { buildMetadata } from "@/lib/seo";
@@ -59,9 +59,8 @@ export default async function AdminInboxPage({
   // Resolve owner emails for the rows we're about to render. One fetch per
   // row is fine at this scale; swap for a bulk admin.listUsers() with
   // pagination if the inbox gets dense.
-  const rowsWithEmail = await Promise.all(
-    requests.map(async (r) => ({ req: r, ownerEmail: await emailFor(r.created_by) })),
-  );
+  const emailByOwner = await emailsFor(requests.map((r) => r.created_by));
+  const rowsWithEmail = requests.map((r) => ({ req: r, ownerEmail: emailByOwner.get(r.created_by) ?? null }));
 
   return (
     <div className="mx-auto flex max-w-content flex-col gap-6 px-6 pt-10 sm:px-10 sm:pt-14">

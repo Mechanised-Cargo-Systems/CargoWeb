@@ -30,8 +30,10 @@ if (dsn) {
   Sentry.init({
     dsn,
     integrations: [
-      // send console.log, console.warn, and console.error calls as logs to Sentry
+      // console.* as Sentry *logs*.
       Sentry.consoleLoggingIntegration({ levels: ["log", "warn", "error"] }),
+      // console.error as Sentry *issues* — mirrors the server config.
+      Sentry.captureConsoleIntegration({ levels: ["error"] }),
     ],
     tracesSampleRate: 0.1,
     beforeSend(event) {

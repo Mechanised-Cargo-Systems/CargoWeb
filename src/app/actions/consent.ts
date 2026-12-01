@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { rateLimit } from "@/lib/ratelimit";
+import { reportError } from "@/lib/observability";
 import {
   CONSENT_COOKIE_NAME,
   CONSENT_MAX_AGE_SECONDS,
@@ -42,29 +43,31 @@ import type { Json } from "@/lib/supabase/types";
  */
 
 const IsProd = process.env.NODE_ENV === "production";
+const DEV_FALLBACK_SALT = "mcs-consent-audit-default-salt-v1";
 
-const AuditSalt = (() => {
+/**
+ * Resolve the pseudonymisation salt at REQUEST time (audit must-fix).
+ *
+ * Returns null in production when the salt is missing/weak — the caller then
+ * refuses the consent write and returns a typed error. Previously this check
+ * was a module-top-level IIFE that THREW at import, which meant one missing env
+ * var turned the entire consent subsystem into an app-level "Oops" the moment
+ * any consent action module was loaded. Same fail-closed security posture (the
+ * salt lives in a public repo, so unsalted IPv4 + common UA hashes are
+ * rainbow-tableable in minutes), but degraded to a clean error instead of a
+ * whole-route crash.
+ */
+function resolveAuditSalt(): string | null {
   const salt = process.env.CONSENT_AUDIT_SALT;
   if (salt && salt.length >= 16) return salt;
-  if (IsProd) {
-    // Review F4-corr: the salt lives in the public repo. Low-entropy inputs
-    // (IPv4 + common UA strings) are rainbow-tableable with a known salt in
-    // minutes on a GPU, defeating the pseudonymisation that the hash column
-    // is supposed to provide. Fail closed in production.
-    throw new Error(
-      "CONSENT_AUDIT_SALT env var must be set to a 16+ character secret in production. " +
-      "Without it, ip_hash and user_agent_hash in consent_log are trivially reversible.",
-    );
-  }
-  console.warn(
-    "[consent.audit] CONSENT_AUDIT_SALT not set — using a weak static salt for local/dev only.",
-  );
-  return "mcs-consent-audit-default-salt-v1";
-})();
+  if (IsProd) return null;
+  console.warn("[consent.audit] CONSENT_AUDIT_SALT not set — using a weak static salt for local/dev only.");
+  return DEV_FALLBACK_SALT;
+}
 
-function hashValue(value: string | null | undefined): string | null {
+function hashValue(value: string | null | undefined, salt: string): string | null {
   if (!value) return null;
-  return createHash("sha256").update(AuditSalt).update(value).digest("hex").slice(0, 32);
+  return createHash("sha256").update(salt).update(value).digest("hex").slice(0, 32);
 }
 
 const ChoicesSchema = z.object({
@@ -87,7 +90,7 @@ async function requestIdentity() {
   return { ip, ua };
 }
 
-async function currentUserAndSession(): Promise<{ userId: string | null; sessionHash: string | null }> {
+async function currentUserAndSession(salt: string): Promise<{ userId: string | null; sessionHash: string | null }> {
   // Session hash lets us thread anonymous activity to a signed-in later
   // event, without storing the raw access token. For unauthenticated hits
   // the cookie might not exist — we log with user_id null.
@@ -108,7 +111,7 @@ async function currentUserAndSession(): Promise<{ userId: string | null; session
       .filter((c) => AUTH_COOKIE_PATTERN.test(c.name))
       .sort((a, b) => a.name.localeCompare(b.name));
     const joined = authCookies.map((c) => c.value).join("|");
-    return { userId, sessionHash: joined ? hashValue(joined) : null };
+    return { userId, sessionHash: joined ? hashValue(joined, salt) : null };
   } catch {
     return { userId: null, sessionHash: null };
   }
@@ -147,9 +150,19 @@ async function tryWriteAuditRow(
     console.warn("[consent.audit] SUPABASE_SERVICE_ROLE_KEY not set — skipping audit row (dev only).");
     return true;
   }
+  const salt = resolveAuditSalt();
+  if (!salt) {
+    // Production with a missing/weak salt: fail closed (refuse the write) but
+    // without crashing — the caller returns a typed error, not an Oops.
+    reportError(
+      "consent.audit",
+      new Error("CONSENT_AUDIT_SALT is missing or <16 chars in production — refusing the consent write to avoid reversible hashes."),
+    );
+    return false;
+  }
   try {
     const admin = createAdminClient();
-    const { userId, sessionHash } = await currentUserAndSession();
+    const { userId, sessionHash } = await currentUserAndSession(salt);
     const { ip, ua } = await requestIdentity();
     const { error } = await admin.from("consent_log").insert({
       user_id: userId,
@@ -157,8 +170,8 @@ async function tryWriteAuditRow(
       policy_version: CONSENT_POLICY_VERSION,
       choices: choices as unknown as Json,
       event,
-      user_agent_hash: hashValue(ua),
-      ip_hash: hashValue(ip),
+      user_agent_hash: hashValue(ua, salt),
+      ip_hash: hashValue(ip, salt),
     });
     if (error) {
       if (isTableMissing(error.message)) {

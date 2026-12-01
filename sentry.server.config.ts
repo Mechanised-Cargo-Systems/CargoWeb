@@ -40,8 +40,13 @@ if (dsn) {
   Sentry.init({
     dsn,
     integrations: [
-      // send console.log, console.warn, and console.error calls as logs to Sentry
+      // console.* as Sentry *logs* (breadcrumb-style visibility).
       Sentry.consoleLoggingIntegration({ levels: ["log", "warn", "error"] }),
+      // console.error as Sentry *issues* — the safety net for every swallowed
+      // failure (typed {ok:false} / empty result) so a broken grant/migration/
+      // upstream outage surfaces instead of looking like "no data". Pairs with
+      // src/lib/observability.ts for explicitly-tagged captures.
+      Sentry.captureConsoleIntegration({ levels: ["error"] }),
     ],
     tracesSampleRate: 0.1,
     beforeSend(event) {

@@ -29,6 +29,24 @@ export async function GET(request: NextRequest) {
   const type = url.searchParams.get("type"); // "magiclink" | "signup" | "recovery" | ...
   const nextParam = url.searchParams.get("next");
 
+  // Supabase appends ?error=...&error_code=... when a link is expired, already
+  // used, or rejected by the redirect allow-list. Handle these FIRST so the
+  // user sees accurate copy instead of the generic "link_missing" they'd get
+  // from falling through to the no-code/no-token branch below.
+  const providerError = url.searchParams.get("error_code") ?? url.searchParams.get("error");
+  if (providerError) {
+    console.error("[portal.callback] provider error:", providerError, url.searchParams.get("error_description"));
+    const mapped = /expired|otp_expired/i.test(providerError)
+      ? "otp_expired"
+      : /access_denied/i.test(providerError)
+        ? "access_denied"
+        : "link_invalid";
+    const fail = url.clone();
+    fail.pathname = "/portal";
+    fail.search = `?error=${encodeURIComponent(mapped)}`;
+    return NextResponse.redirect(fail);
+  }
+
   // Only allow redirecting back to a /portal path — never an open redirect.
   // Recovery flows override whatever `next` was passed and always land on
   // the reset-password page; the session they establish is intentionally
@@ -36,7 +54,7 @@ export async function GET(request: NextRequest) {
   const isRecovery = type === "recovery";
   const next = isRecovery
     ? "/portal/reset-password"
-    : nextParam && nextParam.startsWith("/portal")
+    : nextParam && nextParam.startsWith("/portal") && !nextParam.includes("..")
       ? nextParam
       : "/portal/dashboard";
 

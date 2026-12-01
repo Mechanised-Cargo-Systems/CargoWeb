@@ -113,4 +113,10 @@ const nextConfig: NextConfig = {
   },
 };
 
+// NOTE: Sentry source-map upload (withSentryConfig) is intentionally NOT wired
+// here — this @sentry/nextjs v11 build does not surface `withSentryConfig` on
+// its top-level entry, and runtime capture does not need it. Client capture
+// runs via instrumentation-client.ts, server/edge via instrumentation.ts +
+// onRequestError. To get de-minified client stacks later, add the Sentry
+// bundler plugin with SENTRY_AUTH_TOKEN/ORG/PROJECT in the build env.
 export default nextConfig;

@@ -1,5 +1,5 @@
 import { createClient, createAdminClient } from "@/lib/supabase/server";
-import type { RequestRow } from "@/lib/data/requests";
+import { ACTIVE_STATUSES, type RequestRow } from "@/lib/data/requests";
 
 /**
  * Admin-only data access. Reads go through the user's client because admin
@@ -25,7 +25,7 @@ export async function listAdminInbox(filter: "unassigned" | "mine" | "all" = "un
   let query = supabase
     .from("requests")
     .select("*")
-    .in("status", ["submitted", "in_review", "quoted", "confirmed", "in_transit"])
+    .in("status", ACTIVE_STATUSES)
     .order("updated_at", { ascending: false });
   if (filter === "unassigned") query = query.is("assigned_to", null);
   if (filter === "mine" && adminUserId) query = query.eq("assigned_to", adminUserId);
@@ -45,9 +45,39 @@ export async function emailFor(userId: string | null): Promise<string | null> {
   try {
     const admin = createAdminClient();
     const { data, error } = await admin.auth.admin.getUserById(userId);
-    if (error) return null;
+    if (error) {
+      console.error("[admin.emailFor]", error.message);
+      return null;
+    }
     return data?.user?.email ?? null;
-  } catch {
+  } catch (error) {
+    console.error("[admin.emailFor]", error);
     return null;
   }
+}
+
+/**
+ * Batch owner-email resolver for the admin inbox. Replaces an N+1 that built a
+ * fresh service-role client AND fired one GoTrue admin call per inbox row:
+ * here one admin client is reused and only DISTINCT ids are looked up, so a
+ * 20-row inbox owned by 3 clients is 3 calls, not 20 (each previously with its
+ * own client). Returns an id -> email Map; ids that error/aren't found are
+ * simply absent.
+ */
+export async function emailsFor(userIds: (string | null)[]): Promise<Map<string, string>> {
+  const ids = [...new Set(userIds.filter((id): id is string => Boolean(id)))];
+  const map = new Map<string, string>();
+  if (ids.length === 0) return map;
+  try {
+    const admin = createAdminClient();
+    await Promise.all(
+      ids.map(async (id) => {
+        const { data, error } = await admin.auth.admin.getUserById(id);
+        if (!error && data?.user?.email) map.set(id, data.user.email);
+      }),
+    );
+  } catch (error) {
+    console.error("[admin.emailsFor]", error);
+  }
+  return map;
 }

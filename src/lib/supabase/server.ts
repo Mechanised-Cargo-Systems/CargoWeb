@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { cache } from "react";
 import type { Database } from "./types";
 
 /**
@@ -46,6 +47,21 @@ export async function createClient() {
     },
   );
 }
+
+/**
+ * Request-scoped, deduplicated current-user read.
+ *
+ * `auth.getUser()` is a JWT-validating round-trip to GoTrue — the audit found
+ * it running ~4x per authenticated navigation (middleware + layout + page +
+ * data helpers). React `cache()` collapses all getUser() reads within a single
+ * render pass to one network call; prefer this over `createClient().auth
+ * .getUser()` anywhere you only need the current user. Returns the user or null.
+ */
+export const getCachedUser = cache(async () => {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getUser();
+  return data.user;
+});
 
 /**
  * Service-role client for privileged backend tasks. Bypasses RLS — use ONLY

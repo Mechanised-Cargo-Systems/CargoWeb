@@ -1,4 +1,5 @@
 import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { reportError } from "@/lib/observability";
 import type { Database } from "@/lib/supabase/types";
 
 /**
@@ -62,8 +63,8 @@ export async function createNotifications(entries: NewNotification[]): Promise<v
   try {
     const admin = createAdminClient();
     const { error } = await admin.from("notifications").insert(entries);
-    if (error) console.warn("[data.notifications.create]", error.message);
+    if (error) reportError("data.notifications.create", error);
   } catch (error) {
-    console.warn("[data.notifications.create] admin client unavailable:", error);
+    reportError("data.notifications.create", error);
   }
 }

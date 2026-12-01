@@ -1,23 +1,30 @@
 import { MailtrapClient } from "mailtrap";
+import { reportMessage } from "@/lib/observability";
 
 /**
  * Transactional email via Mailtrap.
  *
- * Two deployment modes, auto-selected from env:
- *   - LIVE SENDING: set MAILTRAP_TOKEN. Emails go through
- *     https://send.api.mailtrap.io to real recipients. For production, the
- *     sender domain in MAIL_FROM must be verified in your Mailtrap account.
- *   - SANDBOX / TEST INBOX: also set MAILTRAP_INBOX_ID. Emails never leave
- *     Mailtrap's test inbox — ideal for development so a stray `/contact`
- *     test doesn't blast real strangers.
+ * Two deployment modes:
+ *   - LIVE SENDING: set MAILTRAP_TOKEN. Emails go to real recipients. For
+ *     production, the sender domain in MAIL_FROM must be verified in Mailtrap.
+ *   - SANDBOX / TEST INBOX: set MAILTRAP_SANDBOX=true AND MAILTRAP_INBOX_ID to a
+ *     valid test-inbox id. Mail is routed to Mailtrap's test inbox instead of
+ *     real recipients — for local/dev so a stray /contact test doesn't blast
+ *     strangers.
  *
- * The public `sendEmail` signature is unchanged from the previous Resend
- * implementation, so every caller (/api/contact, /api/quote-request,
- * portal magic-link courtesy copy) keeps working with no edits.
+ * Safety (audit must-fix): sandbox is now gated on an EXPLICIT MAILTRAP_SANDBOX
+ * flag and is REFUSED in production. Previously a lone, stray MAILTRAP_INBOX_ID
+ * in the prod env silently diverted every status/message/contact/quote email to
+ * a test inbox while still returning success — i.e. all production mail quietly
+ * vanished. Now a leftover inbox id in prod has no effect, and a sandbox request
+ * in prod is logged and ignored.
+ *
+ * The public `sendEmail` signature is unchanged, so every caller keeps working.
  */
 
 const TOKEN = process.env.MAILTRAP_TOKEN;
 const INBOX_ID = process.env.MAILTRAP_INBOX_ID;
+const SANDBOX_REQUESTED = process.env.MAILTRAP_SANDBOX === "true";
 
 const MAIL_FROM = process.env.MAIL_FROM || "Mechanised Cargo Systems <noreply@mechanisedcargo.com>";
 
@@ -28,14 +35,21 @@ export function isEmailConfigured(): boolean {
 let client: MailtrapClient | null = null;
 function getClient(): MailtrapClient {
   if (!client) {
+    const inboxId = INBOX_ID ? Number(INBOX_ID) : NaN;
+    const isProd = process.env.NODE_ENV === "production";
+
+    if (SANDBOX_REQUESTED && isProd) {
+      reportMessage(
+        "email.config",
+        "MAILTRAP_SANDBOX=true in production — ignoring and sending live, so real mail is not silently swallowed.",
+      );
+    }
+
+    const useSandbox = SANDBOX_REQUESTED && !isProd && Number.isFinite(inboxId);
+
     client = new MailtrapClient({
       token: TOKEN!,
-      // Sandbox mode is auto-detected from MAILTRAP_INBOX_ID. The Mailtrap
-      // SDK re-routes `send(...)` to the test inbox instead of live sending
-      // when both flags are set together.
-      ...(INBOX_ID
-        ? { sandbox: true, testInboxId: Number(INBOX_ID) }
-        : {}),
+      ...(useSandbox ? { sandbox: true, testInboxId: inboxId } : {}),
     });
   }
   return client;
