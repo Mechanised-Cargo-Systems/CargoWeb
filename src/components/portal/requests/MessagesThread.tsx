@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { postMessage } from "@/app/portal/(app)/requests/[id]/actions";
+import { createClient } from "@/lib/supabase/client";
 import { MessageComposer } from "./MessageComposer";
 import { cn } from "@/lib/cn";
 
@@ -14,6 +15,8 @@ export interface MessageItem {
   created_at: string;
   is_internal: boolean;
   parent_id: string | null;
+  /** True only for a client-side optimistic message still in flight. */
+  pending?: boolean;
 }
 
 /**
@@ -22,16 +25,21 @@ export interface MessageItem {
  * server action enforces this so the UI can trust parent_id to be top-level
  * or null).
  *
+ * Snappy + live:
+ *   - Optimistic send — your message appears instantly (faded "sending") the
+ *     moment you post, before the round-trip resolves; the composer clears
+ *     immediately. On success the authoritative server copy replaces it; on
+ *     failure it's removed and your draft is restored with the error.
+ *   - Realtime — the OTHER party's replies arrive live via a Supabase channel
+ *     scoped to this request (RLS still hides internal notes from non-admins).
+ *     Own messages are reconciled through the optimistic path + refresh, so the
+ *     realtime handler ignores them to avoid duplicates.
+ *
  * Alignment rule:
  *   - Author === viewer → right side, red fill.
- *   - Internal note → left side, amber accent, "INTERNAL" badge. Only
- *     visible to admins; RLS hides the row from regular users at the DB
- *     layer, and the UI still renders a visual flag so admins can't
- *     accidentally send-in-public what they meant as an internal aside.
+ *   - Internal note → left side, amber accent, "INTERNAL" badge. Only visible
+ *     to admins; RLS hides the row from regular users at the DB layer.
  *   - Everyone else → left side, muted fill.
- *
- * The "Internal note" toggle on the composer only shows for admins — the
- * parent server page passes `isAdmin` based on `is_admin()` RPC.
  */
 export function MessagesThread({
   requestId,
@@ -53,35 +61,73 @@ export function MessagesThread({
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
+  // Authoritative server list + realtime-appended rows. Re-seeded whenever the
+  // server component re-renders (router.refresh after a post, or navigation).
+  const [serverMessages, setServerMessages] = useState<MessageItem[]>(initial);
+  // Client-side optimistic messages still in flight (not yet in the server list).
+  const [pending, setPending] = useState<MessageItem[]>([]);
+
+  // Adjust-state-during-render (React's recommended alternative to an effect for
+  // "reset when a prop changes"): when the server re-renders with a fresh
+  // `initial` it's authoritative, so adopt it and drop optimistic temps (the
+  // real rows are now present). `initial` only changes reference on a server
+  // refresh, never on a client-only re-render, so realtime appends are safe.
+  const [seenInitial, setSeenInitial] = useState(initial);
+  if (initial !== seenInitial) {
+    setSeenInitial(initial);
+    setServerMessages(initial);
+    setPending([]);
+  }
+
+  // Realtime: append the other party's new messages live. Own messages are
+  // handled by the optimistic path + refresh, so skip them here to avoid dupes.
+  // RLS is enforced on the subscription, so a non-admin never receives an
+  // internal note. No-ops cleanly if the `messages` table isn't in the realtime
+  // publication yet.
+  useEffect(() => {
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`messages:${requestId}`)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "messages", filter: `request_id=eq.${requestId}` },
+        (payload) => {
+          const row = payload.new as MessageItem;
+          if (row.author_id === currentUserId) return;
+          setServerMessages((prev) => (prev.some((m) => m.id === row.id) ? prev : [...prev, row]));
+        },
+      )
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [requestId, currentUserId]);
+
   const handleComposerChange = useCallback((html: string, nowEmpty: boolean) => {
     bodyRef.current = html;
     setIsEmpty(nowEmpty);
   }, []);
 
-  // When the admin clicks Reply, drop any sticky `isInternal` state — the
-  // checkbox is hidden in reply mode, so a value left over from a previous
-  // top-level draft would silently mark the reply as internal (RLS would
-  // then hide it from the request owner). Server also forces inheritance
-  // from the parent; this is the UX half of that fix.
   const startReply = useCallback((message: MessageItem) => {
     setReplyTo(message);
     setIsInternal(false);
   }, []);
 
-  // Group messages into parent → children so the render can walk in one pass.
-  // Ordered by creation time already from the server — we preserve that for
-  // both the top-level list and each child list.
-  //
-  // Orphan handling: a reply whose `parent_id` references a row NOT in
-  // `initial` (e.g. the parent was an internal note filtered out by RLS)
-  // gets promoted to top-level so it still renders. The server action now
-  // inherits `is_internal` from the parent so this path should rarely fire,
-  // but the fallback guarantees no message is ever silently dropped.
+  // Merge server + optimistic, dedupe by id, preserve chronological order.
+  const all = useMemo(() => {
+    const byId = new Map<string, MessageItem>();
+    for (const m of [...serverMessages, ...pending]) byId.set(m.id, m);
+    return [...byId.values()].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  }, [serverMessages, pending]);
+
+  // Group messages into parent → children. A reply whose parent isn't present
+  // (e.g. an internal parent filtered by RLS) is promoted to top-level so it
+  // still renders.
   const grouped = useMemo(() => {
-    const present = new Set(initial.map((m) => m.id));
+    const present = new Set(all.map((m) => m.id));
     const topLevel: MessageItem[] = [];
     const childrenByParent = new Map<string, MessageItem[]>();
-    for (const m of initial) {
+    for (const m of all) {
       if (!m.parent_id || !present.has(m.parent_id)) {
         topLevel.push(m);
       } else {
@@ -91,38 +137,61 @@ export function MessagesThread({
       }
     }
     return topLevel.map((p) => ({ parent: p, children: childrenByParent.get(p.id) ?? [] }));
-  }, [initial]);
+  }, [all]);
 
   const submit = useCallback(() => {
-    // Guard against double-submit: Ctrl+Enter during the pending window
-    // would otherwise fire a second startTransition before the first one's
-    // success handler clears `bodyRef`, producing duplicate messages +
-    // duplicate notifications. React's own transition queue doesn't merge
-    // them because they're triggered through different paths (keyboard +
-    // click).
     if (isPending) return;
     setError(null);
     const html = bodyRef.current.trim();
     if (!html) return;
+
+    // Capture the draft + flags so a failure can restore them.
+    const draftHtml = html;
+    const draftInternal = isAdmin && isInternal;
+    const draftReplyTo = replyTo;
+
+    // Optimistic message — appears instantly, faded, before the server responds.
+    const temp: MessageItem = {
+      id: `temp-${crypto.randomUUID()}`,
+      body_html: draftHtml,
+      author_id: currentUserId,
+      created_at: new Date().toISOString(),
+      is_internal: draftInternal,
+      parent_id: draftReplyTo?.id ?? null,
+      pending: true,
+    };
+    setPending((prev) => [...prev, temp]);
+
+    // Clear the composer immediately so it feels instant.
+    bodyRef.current = "";
+    setIsEmpty(true);
+    setResetKey((k) => k + 1);
+    setIsInternal(false);
+    setReplyTo(null);
+
     startTransition(async () => {
       const fd = new FormData();
       fd.set("requestId", requestId);
-      fd.set("body", html);
-      if (isAdmin && isInternal) fd.set("isInternal", "true");
-      if (replyTo) fd.set("parentId", replyTo.id);
+      fd.set("body", draftHtml);
+      if (draftInternal) fd.set("isInternal", "true");
+      if (draftReplyTo) fd.set("parentId", draftReplyTo.id);
       const r = await postMessage(fd);
       if (!r.ok) {
+        // Roll back the optimistic message and restore the draft.
+        setPending((prev) => prev.filter((m) => m.id !== temp.id));
         setError(r.error.message);
+        bodyRef.current = draftHtml;
+        setIsEmpty(false);
+        setResetKey((k) => k + 1);
+        setIsInternal(draftInternal);
+        setReplyTo(draftReplyTo);
         return;
       }
-      bodyRef.current = "";
-      setIsEmpty(true);
-      setResetKey((k) => k + 1);
-      setIsInternal(false);
-      setReplyTo(null);
+      // Success: pull the authoritative list. The initial-change effect adopts
+      // it and clears the optimistic temp in the same update (no flicker).
       router.refresh();
     });
-  }, [requestId, isAdmin, isInternal, replyTo, router, isPending]);
+  }, [requestId, isAdmin, isInternal, replyTo, router, isPending, currentUserId]);
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -133,7 +202,7 @@ export function MessagesThread({
     <section className="flex flex-col gap-3 rounded-card border border-line bg-surface p-5">
       <header className="flex items-baseline justify-between gap-3">
         <span className="text-[10.5px] leading-none font-bold tracking-[0.14em] text-mute">THREAD</span>
-        <span className="text-[11px] font-medium text-mute">{initial.length} message{initial.length === 1 ? "" : "s"}</span>
+        <span className="text-[11px] font-medium text-mute">{all.length} message{all.length === 1 ? "" : "s"}</span>
       </header>
 
       {grouped.length === 0 ? (
@@ -235,7 +304,7 @@ function MessageBubble({
   const mine = m.author_id === currentUserId;
   return (
     <div className={cn("flex", mine ? "justify-end" : "justify-start")}>
-      <div className="flex max-w-[82%] flex-col gap-1">
+      <div className={cn("flex max-w-[82%] flex-col gap-1", m.pending && "opacity-60")}>
         <div
           className={cn(
             "rounded-[14px] px-3.5 py-2.5",
@@ -253,7 +322,10 @@ function MessageBubble({
           )}
           <div
             className="text-[13.5px] leading-[1.5] font-medium [&_p]:m-0 [&_p+p]:mt-1.5 [&_ul]:my-1 [&_ol]:my-1 [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5 [&_a]:underline [&_strong]:font-bold"
-            // Server-escaped + DOMPurified in postMessage before storage; safe.
+            // Server-sanitized (sanitize-html, strict allowlist) in postMessage
+            // before storage — see src/lib/sanitize.ts. An optimistic message
+            // shows the author's own just-typed HTML, which the server then
+            // sanitizes authoritatively on the refresh.
             dangerouslySetInnerHTML={{ __html: m.body_html }}
           />
           <span
@@ -262,21 +334,25 @@ function MessageBubble({
               m.is_internal ? "text-mute" : mine ? "text-white/80" : "text-mute",
             )}
           >
-            {new Date(m.created_at).toLocaleString("en-GB", {
-              day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
-            })}
+            {m.pending
+              ? "Sending…"
+              : new Date(m.created_at).toLocaleString("en-GB", {
+                  day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
+                })}
           </span>
         </div>
-        <button
-          type="button"
-          onClick={() => onReply(m)}
-          className={cn(
-            "cursor-pointer self-start text-[11px] leading-none font-bold text-mute hover:text-redink",
-            mine && "self-end",
-          )}
-        >
-          Reply
-        </button>
+        {!m.pending && (
+          <button
+            type="button"
+            onClick={() => onReply(m)}
+            className={cn(
+              "cursor-pointer self-start text-[11px] leading-none font-bold text-mute hover:text-redink",
+              mine && "self-end",
+            )}
+          >
+            Reply
+          </button>
+        )}
       </div>
     </div>
   );
