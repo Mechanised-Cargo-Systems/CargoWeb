@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import { createClient } from "@/lib/supabase/server";
+import { requireUser } from "@/lib/guards";
 import { FREIGHT_MODES, SHIPMENT_DIRECTIONS } from "@/lib/freight";
 import type { Json } from "@/lib/supabase/types";
 import type { ActionResult } from "@/app/portal/actions";
@@ -30,10 +31,6 @@ const CreateSchema = z.object({
 });
 
 export async function createRequest(formData: FormData): Promise<ActionResult<{ id: string }>> {
-  if (!isSupabaseConfigured()) {
-    return { ok: false, error: { message: "Portal isn't configured yet — try again shortly." } };
-  }
-
   // Pull every value, coercing empties to undefined so Zod `.optional()` branches work.
   const payload = {
     title: formData.get("title"),
@@ -52,11 +49,9 @@ export async function createRequest(formData: FormData): Promise<ActionResult<{ 
     return { ok: false, error: { message: first?.message ?? "Invalid input.", field: String(first?.path?.[0] ?? "") } };
   }
 
-  const supabase = await createClient();
-  const { data: userData, error: userError } = await supabase.auth.getUser();
-  if (userError || !userData.user) {
-    return { ok: false, error: { message: "You're signed out. Please sign in again." } };
-  }
+  const auth = await requireUser();
+  if (!auth.ok) return auth;
+  const { supabase, user } = auth.data;
 
   const { title, direction, mode, origin, destination, incoterm, cargoSummary, cargoValueUsd, submit } = parsed.data;
 
@@ -68,7 +63,7 @@ export async function createRequest(formData: FormData): Promise<ActionResult<{ 
     const { data: profile } = await supabase
       .from("profiles")
       .select("terms_accepted_at")
-      .eq("id", userData.user.id)
+      .eq("id", user.id)
       .maybeSingle();
     if (!profile?.terms_accepted_at) {
       return {
@@ -83,7 +78,7 @@ export async function createRequest(formData: FormData): Promise<ActionResult<{ 
   const { data, error } = await supabase
     .from("requests")
     .insert({
-      created_by: userData.user.id,
+      created_by: user.id,
       status: submit ? "submitted" : "draft",
       title,
       direction: direction ?? null,
@@ -112,10 +107,13 @@ export async function createRequest(formData: FormData): Promise<ActionResult<{ 
 }
 
 export async function submitDraft(formData: FormData): Promise<ActionResult<null>> {
+  const auth = await requireUser();
+  if (!auth.ok) return auth;
+  const { supabase } = auth.data;
+
   const id = String(formData.get("id") ?? "").trim();
   if (!id) return { ok: false, error: { message: "Missing request id." } };
 
-  const supabase = await createClient();
   const { error } = await supabase.from("requests").update({ status: "submitted" }).eq("id", id);
   if (error) {
     console.error("[requests.submitDraft]", error.message);
@@ -128,10 +126,13 @@ export async function submitDraft(formData: FormData): Promise<ActionResult<null
 }
 
 export async function archiveRequest(formData: FormData): Promise<ActionResult<null>> {
+  const auth = await requireUser();
+  if (!auth.ok) return auth;
+  const { supabase } = auth.data;
+
   const id = String(formData.get("id") ?? "").trim();
   if (!id) return { ok: false, error: { message: "Missing request id." } };
 
-  const supabase = await createClient();
   const { error } = await supabase.from("requests").update({ status: "archived" }).eq("id", id);
   if (error) {
     console.error("[requests.archive]", error.message);

@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { createClient, createAdminClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { requireUser } from "@/lib/guards";
 import { withDefaults, type NotificationPrefs } from "@/lib/prefs";
 import type { Json } from "@/lib/supabase/types";
 import type { ActionResult } from "@/app/portal/actions";
@@ -21,7 +22,6 @@ const ProfileSchema = z.object({
 });
 
 export async function updateProfile(formData: FormData): Promise<ActionResult<null>> {
-  if (!isSupabaseConfigured()) return { ok: false, error: { message: "Portal isn't configured yet." } };
   const parsed = ProfileSchema.safeParse({
     displayName: formData.get("displayName"),
     phone: formData.get("phone"),
@@ -31,9 +31,9 @@ export async function updateProfile(formData: FormData): Promise<ActionResult<nu
     return { ok: false, error: { message: parsed.error.issues[0]?.message ?? "Invalid input." } };
   }
 
-  const supabase = await createClient();
-  const { data: userData } = await supabase.auth.getUser();
-  if (!userData.user) return { ok: false, error: { message: "Not signed in." } };
+  const auth = await requireUser();
+  if (!auth.ok) return auth;
+  const { supabase, user } = auth.data;
 
   const { error } = await supabase
     .from("profiles")
@@ -42,7 +42,7 @@ export async function updateProfile(formData: FormData): Promise<ActionResult<nu
       phone: parsed.data.phone || null,
       company: parsed.data.company || null,
     })
-    .eq("id", userData.user.id);
+    .eq("id", user.id);
   if (error) {
     console.error("[settings.updateProfile]", error.message);
     return { ok: false, error: { message: "Couldn't save your profile. Try again." } };
@@ -64,17 +64,16 @@ const EmailChangeSchema = z.object({
 });
 
 export async function changeEmail(formData: FormData): Promise<ActionResult<{ newEmail: string }>> {
-  if (!isSupabaseConfigured()) return { ok: false, error: { message: "Portal isn't configured yet." } };
   const parsed = EmailChangeSchema.safeParse({ newEmail: formData.get("newEmail") });
   if (!parsed.success) {
     return { ok: false, error: { message: parsed.error.issues[0]?.message ?? "Invalid email.", field: "newEmail" } };
   }
 
-  const supabase = await createClient();
-  const { data: userData } = await supabase.auth.getUser();
-  if (!userData.user) return { ok: false, error: { message: "You're signed out. Please sign in again." } };
+  const auth = await requireUser();
+  if (!auth.ok) return auth;
+  const { supabase, user } = auth.data;
 
-  if (parsed.data.newEmail === userData.user.email?.toLowerCase()) {
+  if (parsed.data.newEmail === user.email?.toLowerCase()) {
     return { ok: false, error: { message: "That's already your account email.", field: "newEmail" } };
   }
 
@@ -85,7 +84,7 @@ export async function changeEmail(formData: FormData): Promise<ActionResult<{ ne
   const hdrs = await headers();
   const ip = hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() || hdrs.get("x-real-ip") || "unknown";
   const [perEmail, perIp] = await Promise.all([
-    rateLimit({ bucket: "settings:email-change:email", limit: 3, window: "1 h" }, userData.user.email ?? "unknown"),
+    rateLimit({ bucket: "settings:email-change:email", limit: 3, window: "1 h" }, user.email ?? "unknown"),
     rateLimit({ bucket: "settings:email-change:ip", limit: 5, window: "1 h" }, ip),
   ]);
   const limited = !perEmail.success ? perEmail : !perIp.success ? perIp : null;
@@ -114,21 +113,20 @@ const PrefsSchema = z.object({
 });
 
 export async function updateNotificationPrefs(formData: FormData): Promise<ActionResult<null>> {
-  if (!isSupabaseConfigured()) return { ok: false, error: { message: "Portal isn't configured yet." } };
   const parsed = PrefsSchema.safeParse({
     emailOnStatus: formData.get("emailOnStatus") === "on" || formData.get("emailOnStatus") === "true",
     emailOnMessage: formData.get("emailOnMessage") === "on" || formData.get("emailOnMessage") === "true",
   });
   if (!parsed.success) return { ok: false, error: { message: "Invalid input." } };
 
-  const supabase = await createClient();
-  const { data: userData } = await supabase.auth.getUser();
-  if (!userData.user) return { ok: false, error: { message: "Not signed in." } };
+  const auth = await requireUser();
+  if (!auth.ok) return auth;
+  const { supabase, user } = auth.data;
 
   const { data: current } = await supabase
     .from("profiles")
     .select("dashboard_prefs")
-    .eq("id", userData.user.id)
+    .eq("id", user.id)
     .maybeSingle();
   const prefs = withDefaults(current?.dashboard_prefs ?? null);
   const nextPrefs: NotificationPrefs = {
@@ -139,7 +137,7 @@ export async function updateNotificationPrefs(formData: FormData): Promise<Actio
   const { error } = await supabase
     .from("profiles")
     .update({ dashboard_prefs: { ...prefs, notifications: nextPrefs } as unknown as Json })
-    .eq("id", userData.user.id);
+    .eq("id", user.id);
   if (error) {
     console.error("[settings.updateNotificationPrefs]", error.message);
     return { ok: false, error: { message: "Couldn't save preferences. Try again." } };
@@ -151,14 +149,13 @@ export async function updateNotificationPrefs(formData: FormData): Promise<Actio
 /** Accept Terms + Privacy. Called once per account from the acceptance
  *  banner or inline before a first-time request submission. */
 export async function acceptTerms(): Promise<ActionResult<null>> {
-  if (!isSupabaseConfigured()) return { ok: false, error: { message: "Portal isn't configured yet." } };
-  const supabase = await createClient();
-  const { data: userData } = await supabase.auth.getUser();
-  if (!userData.user) return { ok: false, error: { message: "Not signed in." } };
+  const auth = await requireUser();
+  if (!auth.ok) return auth;
+  const { supabase, user } = auth.data;
   const { error } = await supabase
     .from("profiles")
     .update({ terms_accepted_at: new Date().toISOString() })
-    .eq("id", userData.user.id);
+    .eq("id", user.id);
   if (error) {
     console.error("[settings.acceptTerms]", error.message);
     return { ok: false, error: { message: "Couldn't record acceptance. Try again." } };
@@ -194,23 +191,22 @@ export async function signOutEverywhere(): Promise<never> {
  * blob into a download. GDPR-style "data portability" minimum.
  */
 export async function exportMyData(): Promise<ActionResult<{ filename: string; payload: string }>> {
-  if (!isSupabaseConfigured()) return { ok: false, error: { message: "Portal isn't configured yet." } };
-  const supabase = await createClient();
-  const { data: userData } = await supabase.auth.getUser();
-  if (!userData.user) return { ok: false, error: { message: "Not signed in." } };
+  const auth = await requireUser();
+  if (!auth.ok) return auth;
+  const { supabase, user } = auth.data;
 
   // Each query is RLS-scoped — we only get what this user can see.
   const [profile, requests, messages, documents] = await Promise.all([
-    supabase.from("profiles").select("*").eq("id", userData.user.id).maybeSingle(),
+    supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
     supabase.from("requests").select("*"),
-    supabase.from("messages").select("*").eq("author_id", userData.user.id),
-    supabase.from("documents").select("*").eq("uploaded_by", userData.user.id),
+    supabase.from("messages").select("*").eq("author_id", user.id),
+    supabase.from("documents").select("*").eq("uploaded_by", user.id),
   ]);
 
   const payload = JSON.stringify(
     {
       exported_at: new Date().toISOString(),
-      user: { id: userData.user.id, email: userData.user.email },
+      user: { id: user.id, email: user.email },
       profile: profile.data ?? null,
       requests: requests.data ?? [],
       messages: messages.data ?? [],
@@ -254,16 +250,16 @@ const DeleteSchema = z.object({
  * writes are service-role only.
  */
 export async function deleteMyAccount(formData: FormData): Promise<ActionResult<null>> {
-  if (!isSupabaseConfigured()) return { ok: false, error: { message: "Portal isn't configured yet." } };
+  const auth = await requireUser();
+  if (!auth.ok) return auth;
+  const { supabase, user } = auth.data;
+
   const parsed = DeleteSchema.safeParse({ confirmation: formData.get("confirmation") });
   if (!parsed.success) {
     return { ok: false, error: { message: parsed.error.issues[0]?.message ?? "Confirmation required.", field: "confirmation" } };
   }
 
-  const supabase = await createClient();
-  const { data: userData } = await supabase.auth.getUser();
-  if (!userData.user) return { ok: false, error: { message: "Not signed in." } };
-  const userId = userData.user.id;
+  const userId = user.id;
 
   try {
     const admin = createAdminClient();

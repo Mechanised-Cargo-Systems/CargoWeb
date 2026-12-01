@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { requireUser } from "@/lib/guards";
 import type { ActionResult } from "@/app/portal/actions";
 
 /**
@@ -12,10 +12,13 @@ import type { ActionResult } from "@/app/portal/actions";
  */
 
 export async function markNotificationRead(formData: FormData): Promise<ActionResult<null>> {
+  const auth = await requireUser();
+  if (!auth.ok) return auth;
+  const { supabase } = auth.data;
+
   const id = String(formData.get("id") ?? "").trim();
   if (!id) return { ok: false, error: { message: "Missing id." } };
 
-  const supabase = await createClient();
   const { error } = await supabase
     .from("notifications")
     .update({ read_at: new Date().toISOString() })
@@ -29,7 +32,10 @@ export async function markNotificationRead(formData: FormData): Promise<ActionRe
 }
 
 export async function markAllNotificationsRead(): Promise<ActionResult<null>> {
-  const supabase = await createClient();
+  const auth = await requireUser();
+  if (!auth.ok) return auth;
+  const { supabase } = auth.data;
+
   const { error } = await supabase
     .from("notifications")
     .update({ read_at: new Date().toISOString() })

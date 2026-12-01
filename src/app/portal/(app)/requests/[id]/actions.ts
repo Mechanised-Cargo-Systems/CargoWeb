@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
 import { sanitizeMessageHtml } from "@/lib/sanitize";
-import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import { createClient } from "@/lib/supabase/server";
+import { requireUser } from "@/lib/guards";
 import { rateLimit, formatResetDelta } from "@/lib/ratelimit";
 import { createNotifications, listAdminUserIds } from "@/lib/data/notifications";
 import { sendEmail, isEmailConfigured } from "@/lib/email";
@@ -40,10 +41,6 @@ const ALLOWED_MIMES = new Set([
 const MAX_BYTES = 25 * 1024 * 1024; // matches the schema CHECK constraint
 
 export async function uploadDocument(formData: FormData): Promise<ActionResult<{ id: string }>> {
-  if (!isSupabaseConfigured()) {
-    return { ok: false, error: { message: "Portal isn't configured yet." } };
-  }
-
   const requestId = String(formData.get("requestId") ?? "").trim();
   const file = formData.get("file");
   if (!requestId) return { ok: false, error: { message: "Missing request id." } };
@@ -55,13 +52,13 @@ export async function uploadDocument(formData: FormData): Promise<ActionResult<{
     return { ok: false, error: { message: `We don't accept ${file.type || "that file type"} — PDF, image, Word, Excel, CSV, or text only.` } };
   }
 
-  const supabase = await createClient();
-  const { data: userData, error: userError } = await supabase.auth.getUser();
-  if (userError || !userData.user) return { ok: false, error: { message: "You're signed out. Please sign in again." } };
+  const auth = await requireUser();
+  if (!auth.ok) return auth;
+  const { supabase, user } = auth.data;
 
   // Rate-limit per user to prevent an accidental drop-100-files-at-once from
   // DDoSing our Supabase quota. 20/min is generous for real usage.
-  const limit = await rateLimit({ bucket: "upload:user", limit: 20, window: "1 m" }, userData.user.id);
+  const limit = await rateLimit({ bucket: "upload:user", limit: 20, window: "1 m" }, user.id);
   if (!limit.success) {
     return { ok: false, error: { message: `Too many uploads at once. Try again in ${formatResetDelta(limit.reset)}.` } };
   }
@@ -119,7 +116,7 @@ export async function uploadDocument(formData: FormData): Promise<ActionResult<{
       mime_type: file.type,
       size_bytes: file.size,
       storage_path: storagePath,
-      uploaded_by: userData.user.id,
+      uploaded_by: user.id,
     })
     .select("id")
     .single();
@@ -135,11 +132,14 @@ export async function uploadDocument(formData: FormData): Promise<ActionResult<{
 }
 
 export async function deleteDocument(formData: FormData): Promise<ActionResult<null>> {
+  const auth = await requireUser();
+  if (!auth.ok) return auth;
+  const { supabase } = auth.data;
+
   const id = String(formData.get("id") ?? "").trim();
   const requestId = String(formData.get("requestId") ?? "").trim();
   if (!id || !requestId) return { ok: false, error: { message: "Missing id." } };
 
-  const supabase = await createClient();
   // Fetch the storage path first so we can delete the object AFTER the row;
   // if the row delete fails (RLS, wrong user), we leave storage untouched.
   const { data: doc } = await supabase.from("documents").select("storage_path").eq("id", id).maybeSingle();
@@ -170,9 +170,10 @@ const MessageSchema = z.object({
 });
 
 export async function postMessage(formData: FormData): Promise<ActionResult<{ id: string }>> {
-  if (!isSupabaseConfigured()) {
-    return { ok: false, error: { message: "Portal isn't configured yet." } };
-  }
+  const auth = await requireUser();
+  if (!auth.ok) return auth;
+  const { supabase, user } = auth.data;
+
   const parsed = MessageSchema.safeParse({
     requestId: formData.get("requestId"),
     body: formData.get("body"),
@@ -184,11 +185,7 @@ export async function postMessage(formData: FormData): Promise<ActionResult<{ id
     return { ok: false, error: { message: first?.message ?? "Invalid input.", field: String(first?.path?.[0] ?? "") } };
   }
 
-  const supabase = await createClient();
-  const { data: userData } = await supabase.auth.getUser();
-  if (!userData.user) return { ok: false, error: { message: "You're signed out. Please sign in again." } };
-
-  const limit = await rateLimit({ bucket: "message:user", limit: 30, window: "1 m" }, userData.user.id);
+  const limit = await rateLimit({ bucket: "message:user", limit: 30, window: "1 m" }, user.id);
   if (!limit.success) {
     return { ok: false, error: { message: `Slow down a touch — try again in ${formatResetDelta(limit.reset)}.` } };
   }
@@ -236,7 +233,7 @@ export async function postMessage(formData: FormData): Promise<ActionResult<{ id
     .from("messages")
     .insert({
       request_id: parsed.data.requestId,
-      author_id: userData.user.id,
+      author_id: user.id,
       body_html: htmlBody,
       is_internal: isInternal,
       parent_id: parentId,
@@ -261,7 +258,7 @@ export async function postMessage(formData: FormData): Promise<ActionResult<{ id
     // after() keeps the fan-out alive past the response on serverless; a bare
     // `void` promise would be frozen when the function returns, dropping the
     // admin notifications + email. Best-effort (the helper try/catches).
-    after(() => fanOutMessageNotification(parsed.data.requestId, userData.user.id));
+    after(() => fanOutMessageNotification(parsed.data.requestId, user.id));
   }
 
   revalidatePath(`/portal/requests/${parsed.data.requestId}`);
@@ -350,6 +347,10 @@ const BriefSchema = z.object({
 });
 
 export async function updateBrief(formData: FormData): Promise<ActionResult<null>> {
+  const auth = await requireUser();
+  if (!auth.ok) return auth;
+  const { supabase } = auth.data;
+
   const parsed = BriefSchema.safeParse({
     requestId: formData.get("requestId"),
     brief: formData.get("brief"),
@@ -357,7 +358,6 @@ export async function updateBrief(formData: FormData): Promise<ActionResult<null
   if (!parsed.success) {
     return { ok: false, error: { message: parsed.error.issues[0]?.message ?? "Invalid input." } };
   }
-  const supabase = await createClient();
   const { error } = await supabase
     .from("requests")
     .update({ cargo_summary: parsed.data.brief || null })
