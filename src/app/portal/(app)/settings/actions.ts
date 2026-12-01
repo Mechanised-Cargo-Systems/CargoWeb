@@ -77,19 +77,22 @@ export async function changeEmail(formData: FormData): Promise<ActionResult<{ ne
     return { ok: false, error: { message: "That's already your account email.", field: "newEmail" } };
   }
 
-  // Lazy-import rateLimit to keep this file's hot path tiny (several actions
-  // in this module never touch rate limiting).
-  const { rateLimit, formatResetDelta } = await import("@/lib/ratelimit");
+  // Lazy-import rate limiting to keep this file's hot path tiny (several actions
+  // in this module never touch it).
+  const { dualRateLimit, formatResetDelta } = await import("@/lib/ratelimit");
   const { headers } = await import("next/headers");
   const hdrs = await headers();
   const ip = hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() || hdrs.get("x-real-ip") || "unknown";
-  const [perEmail, perIp] = await Promise.all([
-    rateLimit({ bucket: "settings:email-change:email", limit: 3, window: "1 h" }, user.email ?? "unknown"),
-    rateLimit({ bucket: "settings:email-change:ip", limit: 5, window: "1 h" }, ip),
-  ]);
-  const limited = !perEmail.success ? perEmail : !perIp.success ? perIp : null;
-  if (limited) {
-    return { ok: false, error: { message: `Too many email-change attempts. Try again in ${formatResetDelta(limited.reset)}.` } };
+  const rl = await dualRateLimit({
+    prefix: "settings:email-change",
+    emailLimit: 3,
+    ipLimit: 5,
+    window: "1 h",
+    email: user.email ?? "unknown",
+    ip,
+  });
+  if (!rl.ok) {
+    return { ok: false, error: { message: `Too many email-change attempts. Try again in ${formatResetDelta(rl.retryAfter)}.` } };
   }
 
   const { error } = await supabase.auth.updateUser({ email: parsed.data.newEmail });

@@ -7,7 +7,7 @@ import { sanitizeMessageHtml } from "@/lib/sanitize";
 import { createClient } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/guards";
 import { rateLimit, formatResetDelta } from "@/lib/ratelimit";
-import { createNotifications, listAdminUserIds } from "@/lib/data/notifications";
+import { createNotifications, listAdminUserIds, getOwnerNotifyContext } from "@/lib/data/notifications";
 import { sendEmail, isEmailConfigured } from "@/lib/email";
 import { scanFile } from "@/lib/virusscan";
 import { reportError } from "@/lib/observability";
@@ -315,22 +315,11 @@ async function fanOutMessageNotification(requestId: string, authorId: string): P
 
 async function notifyOwnerByEmail(ownerUserId: string, requestTitle: string, requestId: string): Promise<void> {
   try {
-    // Check the owner's notification preferences — honour an opt-out before
-    // spending the Mailtrap quota and the user's attention.
-    const { createAdminClient } = await import("@/lib/supabase/server");
-    const { withDefaults } = await import("@/lib/prefs");
-    const admin = createAdminClient();
-    const { data: profile } = await admin.from("profiles").select("dashboard_prefs").eq("id", ownerUserId).maybeSingle();
-    const prefs = withDefaults(profile?.dashboard_prefs ?? null);
-    if (!prefs.notifications.emailOnMessage) return;
-
-    // Fetch the owner's email via the admin client — regular SELECT on
-    // auth.users isn't permitted, so we go through the service role.
-    const { data } = await admin.auth.admin.getUserById(ownerUserId);
-    const email = data?.user?.email;
-    if (!email) return;
+    // Honour the owner's opt-out before spending the Mailtrap quota + attention.
+    const ctx = await getOwnerNotifyContext(ownerUserId);
+    if (!ctx || !ctx.notifications.emailOnMessage || !ctx.email) return;
     await sendEmail({
-      to: email,
+      to: ctx.email,
       subject: `${company.shortName}: new reply on "${requestTitle}"`,
       text: `The MCS ops team replied on your request "${requestTitle}".\n\nOpen the thread: ${baseURL}/portal/requests/${requestId}\n\nYou can reply directly in the portal; both sides see every message.\n\n${company.name}`,
     });

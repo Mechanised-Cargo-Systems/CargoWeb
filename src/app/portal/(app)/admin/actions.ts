@@ -3,9 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
-import { createNotifications } from "@/lib/data/notifications";
+import { createNotifications, getOwnerNotifyContext } from "@/lib/data/notifications";
 import { sendEmail, isEmailConfigured } from "@/lib/email";
-import { emailFor } from "@/lib/data/admin";
 import { requireAdmin } from "@/lib/guards";
 import { reportError } from "@/lib/observability";
 import { company, baseURL } from "@/content/site";
@@ -131,22 +130,16 @@ async function notifyStatusChange(requestId: string, title: string, ownerId: str
       },
     ]);
     if (isEmailConfigured()) {
-      // Honour the owner's notification preferences — in-app notification
-      // above always fires; only transactional email respects the toggle.
-      const { createAdminClient } = await import("@/lib/supabase/server");
-      const { withDefaults } = await import("@/lib/prefs");
-      const admin = createAdminClient();
-      const { data: profile } = await admin.from("profiles").select("dashboard_prefs").eq("id", ownerId).maybeSingle();
-      const prefs = withDefaults(profile?.dashboard_prefs ?? null);
-      if (prefs.notifications.emailOnStatus) {
-        const email = await emailFor(ownerId);
-        if (email) {
-          await sendEmail({
-            to: email,
-            subject: `${company.shortName}: "${title}" is now ${label}`,
-            text: `Your request "${title}" moved to: ${label}.\n\nOpen it: ${baseURL}/portal/requests/${requestId}\n\n${company.name}`,
-          });
-        }
+      // In-app notification above always fires; only transactional email
+      // respects the owner's opt-out. One admin-client round-trip resolves both
+      // the prefs and the email (see getOwnerNotifyContext).
+      const ctx = await getOwnerNotifyContext(ownerId);
+      if (ctx && ctx.notifications.emailOnStatus && ctx.email) {
+        await sendEmail({
+          to: ctx.email,
+          subject: `${company.shortName}: "${title}" is now ${label}`,
+          text: `Your request "${title}" moved to: ${label}.\n\nOpen it: ${baseURL}/portal/requests/${requestId}\n\n${company.name}`,
+        });
       }
     }
   } catch (error) {

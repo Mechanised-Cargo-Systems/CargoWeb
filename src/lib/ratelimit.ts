@@ -134,6 +134,36 @@ export async function rateLimit(spec: RateLimitSpec, identifier: string): Promis
   }
 }
 
+export interface DualRateLimitResult {
+  ok: boolean;
+  /** Reset time (unix ms) of the axis that tripped; 0 when ok. */
+  retryAfter: number;
+}
+
+/**
+ * Dual-axis (per-email + per-IP) rate limit — the shape every auth flow needs.
+ * Dedups the identical Promise.all + "which axis tripped" block that was copied
+ * across signup / signin / password-reset / email-change. Buckets are
+ * `${prefix}:email` and `${prefix}:ip` (keep them listed in
+ * KNOWN_RATE_LIMIT_BUCKETS). The caller owns the user-facing wording so each
+ * flow keeps its own copy.
+ */
+export async function dualRateLimit(opts: {
+  prefix: string;
+  emailLimit: number;
+  ipLimit: number;
+  window: RateLimitSpec["window"];
+  email: string;
+  ip: string;
+}): Promise<DualRateLimitResult> {
+  const [perEmail, perIp] = await Promise.all([
+    rateLimit({ bucket: `${opts.prefix}:email`, limit: opts.emailLimit, window: opts.window }, opts.email),
+    rateLimit({ bucket: `${opts.prefix}:ip`, limit: opts.ipLimit, window: opts.window }, opts.ip),
+  ]);
+  const limited = !perEmail.success ? perEmail : !perIp.success ? perIp : null;
+  return limited ? { ok: false, retryAfter: limited.reset } : { ok: true, retryAfter: 0 };
+}
+
 // ── Tier 2 #23: per-identifier visibility for debugging ─────────────────────
 //
 // @upstash/ratelimit's own Redis keys are an internal implementation detail

@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
-import { rateLimit, formatResetDelta } from "@/lib/ratelimit";
+import { rateLimit, dualRateLimit, formatResetDelta } from "@/lib/ratelimit";
 import { baseURL } from "@/content/site";
 
 /**
@@ -97,13 +97,9 @@ export async function signUp(formData: FormData): Promise<ActionResult<{ email: 
   const { email, password, next } = parsed.data;
 
   // Rate-limit per email + per IP — same dual-axis defence as before.
-  const [perEmail, perIp] = await Promise.all([
-    rateLimit({ bucket: "auth:signup:email", limit: 3, window: "1 h" }, email),
-    rateLimit({ bucket: "auth:signup:ip", limit: 10, window: "1 h" }, await clientIp()),
-  ]);
-  const limited = !perEmail.success ? perEmail : !perIp.success ? perIp : null;
-  if (limited) {
-    return { ok: false, error: { message: `Too many sign-up attempts. Try again in ${formatResetDelta(limited.reset)}.` } };
+  const rl = await dualRateLimit({ prefix: "auth:signup", emailLimit: 3, ipLimit: 10, window: "1 h", email, ip: await clientIp() });
+  if (!rl.ok) {
+    return { ok: false, error: { message: `Too many sign-up attempts. Try again in ${formatResetDelta(rl.retryAfter)}.` } };
   }
 
   const supabase = await createClient();
@@ -149,13 +145,9 @@ export async function signIn(formData: FormData): Promise<ActionResult<{ next: s
 
   // Per-email rate-limit prevents password-guessing from blowing through an
   // account; per-IP limit stops the same attacker hopping emails.
-  const [perEmail, perIp] = await Promise.all([
-    rateLimit({ bucket: "auth:signin:email", limit: 8, window: "15 m" }, email),
-    rateLimit({ bucket: "auth:signin:ip", limit: 30, window: "15 m" }, await clientIp()),
-  ]);
-  const limited = !perEmail.success ? perEmail : !perIp.success ? perIp : null;
-  if (limited) {
-    return { ok: false, error: { message: `Too many sign-in attempts. Try again in ${formatResetDelta(limited.reset)}.` } };
+  const rl = await dualRateLimit({ prefix: "auth:signin", emailLimit: 8, ipLimit: 30, window: "15 m", email, ip: await clientIp() });
+  if (!rl.ok) {
+    return { ok: false, error: { message: `Too many sign-in attempts. Try again in ${formatResetDelta(rl.retryAfter)}.` } };
   }
 
   const supabase = await createClient();
@@ -186,13 +178,9 @@ export async function requestPasswordReset(formData: FormData): Promise<ActionRe
   }
   const { email } = parsed.data;
 
-  const [perEmail, perIp] = await Promise.all([
-    rateLimit({ bucket: "auth:reset:email", limit: 3, window: "1 h" }, email),
-    rateLimit({ bucket: "auth:reset:ip", limit: 10, window: "1 h" }, await clientIp()),
-  ]);
-  const limited = !perEmail.success ? perEmail : !perIp.success ? perIp : null;
-  if (limited) {
-    return { ok: false, error: { message: `Too many reset requests. Try again in ${formatResetDelta(limited.reset)}.` } };
+  const rl = await dualRateLimit({ prefix: "auth:reset", emailLimit: 3, ipLimit: 10, window: "1 h", email, ip: await clientIp() });
+  if (!rl.ok) {
+    return { ok: false, error: { message: `Too many reset requests. Try again in ${formatResetDelta(rl.retryAfter)}.` } };
   }
 
   const supabase = await createClient();

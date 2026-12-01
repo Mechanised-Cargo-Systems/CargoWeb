@@ -36,7 +36,7 @@ needs your deploy/dashboard action; ◻️ = still open.
 **Still open (◻️):**
 - ◻️ Source-map upload for de-minified client stacks (this `@sentry/nextjs` v11 build doesn't expose `withSentryConfig`; server stacks already readable in Vercel logs).
 - ◻️ Playwright E2E (#18) · Lighthouse/axe a11y (#19) · Supabase backup drill (#21) · user audit-log viewer (#26, migration exists) · session-rotation UI (#24 — sign-out-everywhere shipped) · pentest · real-device mobile test.
-- ◻️ Code-quality consolidations (D1 FormField, D2 editor toolbar, D5 Pill — in progress).
+- Code-quality consolidations: ✅ D3 action-guards (`guards.ts`), ✅ D7 `dualRateLimit`, ✅ D6 `getOwnerNotifyContext`, ✅ D8 `sanitize.ts`. ◻️ Remaining are pure cosmetic/structural DRY with NO behavior change, each touching many files — do as a dedicated pass if desired: D1 FormField (~14 sites), D2 editor-toolbar/useRichEditor (3 editors), D5 Pill primitive, D9 fetchJsonCached, D11 WidgetEyebrow (~19 sites).
 
 ---
 

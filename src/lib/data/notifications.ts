@@ -1,5 +1,6 @@
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { reportError } from "@/lib/observability";
+import { withDefaults, type NotificationPrefs } from "@/lib/prefs";
 import type { Database } from "@/lib/supabase/types";
 
 /**
@@ -42,6 +43,33 @@ export async function listAdminUserIds(): Promise<string[]> {
   } catch (error) {
     console.error("[data.notifications.adminIds] admin client unavailable:", error);
     return [];
+  }
+}
+
+/**
+ * Resolve a request owner's notification preferences + email in one shot via
+ * the service-role client. Both email notifiers (new-message fan-out and admin
+ * status-change) need the same block — owner's dashboard_prefs + their email
+ * (auth.users isn't readable without the admin client) — so it lives here once.
+ * Returns null if the context can't be resolved; the caller decides which pref
+ * flag gates the send.
+ */
+export async function getOwnerNotifyContext(
+  ownerUserId: string,
+): Promise<{ notifications: NotificationPrefs; email: string | null } | null> {
+  try {
+    const admin = createAdminClient();
+    const { data: profile } = await admin
+      .from("profiles")
+      .select("dashboard_prefs")
+      .eq("id", ownerUserId)
+      .maybeSingle();
+    const { notifications } = withDefaults(profile?.dashboard_prefs ?? null);
+    const { data } = await admin.auth.admin.getUserById(ownerUserId);
+    return { notifications, email: data?.user?.email ?? null };
+  } catch (error) {
+    reportError("notifications.ownerContext", error);
+    return null;
   }
 }
 
