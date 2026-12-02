@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { updateBrief } from "@/app/portal/(app)/requests/[id]/actions";
 import { useToast } from "@/components/ui/Toast";
 import { Eyebrow } from "@/components/ui/Eyebrow";
+import { EditorToolbarButton } from "@/components/ui/EditorToolbarButton";
 
 /**
  * TipTap rich-text editor for the cargo brief. Minimal extensions — starter
@@ -93,28 +94,28 @@ export function BriefEditor({ requestId, initialHtml }: { requestId: string; ini
 
       {/* Tiny toolbar — keep it tight; the editor is the hero, not the chrome. */}
       <div className="flex flex-wrap items-center gap-1 border-b border-line pb-2">
-        <ToolbarButton active={editor.isActive("bold")} onClick={() => editor.chain().focus().toggleBold().run()}>
+        <EditorToolbarButton active={editor.isActive("bold")} onClick={() => editor.chain().focus().toggleBold().run()}>
           <b>B</b>
-        </ToolbarButton>
-        <ToolbarButton active={editor.isActive("italic")} onClick={() => editor.chain().focus().toggleItalic().run()}>
+        </EditorToolbarButton>
+        <EditorToolbarButton active={editor.isActive("italic")} onClick={() => editor.chain().focus().toggleItalic().run()}>
           <i>I</i>
-        </ToolbarButton>
-        <ToolbarButton active={editor.isActive("bulletList")} onClick={() => editor.chain().focus().toggleBulletList().run()}>
+        </EditorToolbarButton>
+        <EditorToolbarButton active={editor.isActive("bulletList")} onClick={() => editor.chain().focus().toggleBulletList().run()}>
           • List
-        </ToolbarButton>
-        <ToolbarButton active={editor.isActive("orderedList")} onClick={() => editor.chain().focus().toggleOrderedList().run()}>
+        </EditorToolbarButton>
+        <EditorToolbarButton active={editor.isActive("orderedList")} onClick={() => editor.chain().focus().toggleOrderedList().run()}>
           1. List
-        </ToolbarButton>
-        <ToolbarButton active={editor.isActive("heading", { level: 3 })} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}>
+        </EditorToolbarButton>
+        <EditorToolbarButton active={editor.isActive("heading", { level: 3 })} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}>
           H
-        </ToolbarButton>
+        </EditorToolbarButton>
         <span className="mx-1 h-4 w-px bg-line" aria-hidden="true" />
-        <ToolbarButton onClick={() => editor.chain().focus().undo().run()} disabled={!editor.can().undo()}>
+        <EditorToolbarButton onClick={() => editor.chain().focus().undo().run()} disabled={!editor.can().undo()}>
           ↶
-        </ToolbarButton>
-        <ToolbarButton onClick={() => editor.chain().focus().redo().run()} disabled={!editor.can().redo()}>
+        </EditorToolbarButton>
+        <EditorToolbarButton onClick={() => editor.chain().focus().redo().run()} disabled={!editor.can().redo()}>
           ↷
-        </ToolbarButton>
+        </EditorToolbarButton>
       </div>
 
       <div className="rounded-input border border-line bg-sunk">
@@ -140,28 +141,3 @@ export function BriefEditor({ requestId, initialHtml }: { requestId: string; ini
   );
 }
 
-function ToolbarButton({
-  children,
-  onClick,
-  active,
-  disabled,
-}: {
-  children: React.ReactNode;
-  onClick: () => void;
-  active?: boolean;
-  disabled?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className={
-        "inline-flex min-w-7 cursor-pointer items-center justify-center rounded-[8px] px-2 py-1 text-[12px] leading-none font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40 " +
-        (active ? "bg-red text-white" : "text-ink hover:bg-sunk hover:text-redink")
-      }
-    >
-      {children}
-    </button>
-  );
-}

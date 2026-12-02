@@ -7,6 +7,7 @@ import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
+import { EditorToolbarButton } from "@/components/ui/EditorToolbarButton";
 import { createAdvisory, updateAdvisory } from "@/app/portal/(app)/admin/advisories/actions";
 
 /**
@@ -175,34 +176,34 @@ export function AdvisoryForm({ initial }: { initial?: AdvisoryInitial }) {
           {editor ? (
             <>
               <div className="flex flex-wrap items-center gap-1 border-b border-line bg-sunk/40 p-1.5">
-                <ToolbarButton active={editor.isActive("bold")} onClick={() => editor.chain().focus().toggleBold().run()}>
+                <EditorToolbarButton active={editor.isActive("bold")} onClick={() => editor.chain().focus().toggleBold().run()}>
                   <b>B</b>
-                </ToolbarButton>
-                <ToolbarButton active={editor.isActive("italic")} onClick={() => editor.chain().focus().toggleItalic().run()}>
+                </EditorToolbarButton>
+                <EditorToolbarButton active={editor.isActive("italic")} onClick={() => editor.chain().focus().toggleItalic().run()}>
                   <i>I</i>
-                </ToolbarButton>
-                <ToolbarButton active={editor.isActive("heading", { level: 2 })} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}>
+                </EditorToolbarButton>
+                <EditorToolbarButton active={editor.isActive("heading", { level: 2 })} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}>
                   H2
-                </ToolbarButton>
-                <ToolbarButton active={editor.isActive("heading", { level: 3 })} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}>
+                </EditorToolbarButton>
+                <EditorToolbarButton active={editor.isActive("heading", { level: 3 })} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}>
                   H3
-                </ToolbarButton>
-                <ToolbarButton active={editor.isActive("bulletList")} onClick={() => editor.chain().focus().toggleBulletList().run()}>
+                </EditorToolbarButton>
+                <EditorToolbarButton active={editor.isActive("bulletList")} onClick={() => editor.chain().focus().toggleBulletList().run()}>
                   • List
-                </ToolbarButton>
-                <ToolbarButton active={editor.isActive("orderedList")} onClick={() => editor.chain().focus().toggleOrderedList().run()}>
+                </EditorToolbarButton>
+                <EditorToolbarButton active={editor.isActive("orderedList")} onClick={() => editor.chain().focus().toggleOrderedList().run()}>
                   1. List
-                </ToolbarButton>
-                <ToolbarButton active={editor.isActive("blockquote")} onClick={() => editor.chain().focus().toggleBlockquote().run()}>
+                </EditorToolbarButton>
+                <EditorToolbarButton active={editor.isActive("blockquote")} onClick={() => editor.chain().focus().toggleBlockquote().run()}>
                   &ldquo;Quote
-                </ToolbarButton>
+                </EditorToolbarButton>
                 <span className="mx-1 h-4 w-px bg-line" aria-hidden="true" />
-                <ToolbarButton onClick={() => editor.chain().focus().undo().run()} disabled={!editor.can().undo()}>
+                <EditorToolbarButton onClick={() => editor.chain().focus().undo().run()} disabled={!editor.can().undo()}>
                   ↶
-                </ToolbarButton>
-                <ToolbarButton onClick={() => editor.chain().focus().redo().run()} disabled={!editor.can().redo()}>
+                </EditorToolbarButton>
+                <EditorToolbarButton onClick={() => editor.chain().focus().redo().run()} disabled={!editor.can().redo()}>
                   ↷
-                </ToolbarButton>
+                </EditorToolbarButton>
               </div>
               <EditorContent editor={editor} />
             </>
@@ -230,28 +231,3 @@ export function AdvisoryForm({ initial }: { initial?: AdvisoryInitial }) {
   );
 }
 
-function ToolbarButton({
-  children,
-  onClick,
-  active,
-  disabled,
-}: {
-  children: React.ReactNode;
-  onClick: () => void;
-  active?: boolean;
-  disabled?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className={
-        "inline-flex min-w-7 cursor-pointer items-center justify-center rounded-[8px] px-2 py-1 text-[12px] leading-none font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40 " +
-        (active ? "bg-red text-white" : "text-ink hover:bg-sunk hover:text-redink")
-      }
-    >
-      {children}
-    </button>
-  );
-}

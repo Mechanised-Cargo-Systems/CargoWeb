@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
+import { EditorToolbarButton } from "@/components/ui/EditorToolbarButton";
 import { cn } from "@/lib/cn";
 
 /**
@@ -89,18 +90,18 @@ export function MessageComposer({
     >
       {editor && (
         <div className="flex flex-wrap items-center gap-1 border-b border-line px-2 py-1.5">
-          <ComposerBtn active={editor.isActive("bold")} onClick={() => editor.chain().focus().toggleBold().run()} disabled={disabled}>
+          <EditorToolbarButton size="sm" active={editor.isActive("bold")} onClick={() => editor.chain().focus().toggleBold().run()} disabled={disabled}>
             <b>B</b>
-          </ComposerBtn>
-          <ComposerBtn active={editor.isActive("italic")} onClick={() => editor.chain().focus().toggleItalic().run()} disabled={disabled}>
+          </EditorToolbarButton>
+          <EditorToolbarButton size="sm" active={editor.isActive("italic")} onClick={() => editor.chain().focus().toggleItalic().run()} disabled={disabled}>
             <i>I</i>
-          </ComposerBtn>
-          <ComposerBtn active={editor.isActive("bulletList")} onClick={() => editor.chain().focus().toggleBulletList().run()} disabled={disabled}>
+          </EditorToolbarButton>
+          <EditorToolbarButton size="sm" active={editor.isActive("bulletList")} onClick={() => editor.chain().focus().toggleBulletList().run()} disabled={disabled}>
             • List
-          </ComposerBtn>
-          <ComposerBtn active={editor.isActive("orderedList")} onClick={() => editor.chain().focus().toggleOrderedList().run()} disabled={disabled}>
+          </EditorToolbarButton>
+          <EditorToolbarButton size="sm" active={editor.isActive("orderedList")} onClick={() => editor.chain().focus().toggleOrderedList().run()} disabled={disabled}>
             1. List
-          </ComposerBtn>
+          </EditorToolbarButton>
           <span className="ml-auto text-[10px] leading-none font-medium text-mute">⌘↵ to send</span>
         </div>
       )}
@@ -113,29 +114,4 @@ export function MessageComposer({
   );
 }
 
-function ComposerBtn({
-  children,
-  onClick,
-  active,
-  disabled,
-}: {
-  children: React.ReactNode;
-  onClick: () => void;
-  active?: boolean;
-  disabled?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className={
-        "inline-flex min-w-7 cursor-pointer items-center justify-center rounded-[6px] px-1.5 py-1 text-[11.5px] leading-none font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40 " +
-        (active ? "bg-red text-white" : "text-ink hover:bg-sunk hover:text-redink")
-      }
-    >
-      {children}
-    </button>
-  );
-}
 
