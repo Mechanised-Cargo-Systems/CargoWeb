@@ -36,11 +36,50 @@ needs your deploy/dashboard action; ◻️ = still open.
 **Still open (◻️):**
 - ◻️ Source-map upload for de-minified client stacks (this `@sentry/nextjs` v11 build doesn't expose `withSentryConfig`; server stacks already readable in Vercel logs).
 - ◻️ Playwright E2E (#18) · Lighthouse/axe a11y (#19) · Supabase backup drill (#21) · user audit-log viewer (#26, migration exists) · session-rotation UI (#24 — sign-out-everywhere shipped) · pentest · real-device mobile test.
-- Code-quality consolidations: ✅ D3 action-guards (`guards.ts`), ✅ D7 `dualRateLimit`, ✅ D6 `getOwnerNotifyContext`, ✅ D8 `sanitize.ts`. ◻️ Remaining are pure cosmetic/structural DRY with NO behavior change, each touching many files — do as a dedicated pass if desired: D1 FormField (~14 sites), D2 editor-toolbar/useRichEditor (3 editors), D5 Pill primitive, D9 fetchJsonCached, D11 WidgetEyebrow (~19 sites).
+- Code-quality consolidations: ✅ D2 `EditorToolbarButton`, ✅ D3 action-guards (`guards.ts`), ✅ D5 `Pill`, ✅ D6 `getOwnerNotifyContext`, ✅ D7 `dualRateLimit`, ✅ D8 `sanitize.ts`, ✅ D9 `fetchJsonCached`, ✅ D11 `Eyebrow`. ◻️ **D1 FormField deferred (intentionally):** it would migrate ~26 label/input sites across 14 forms, each with its own name/type/required/autocomplete/aria attributes — the highest regression surface of the set for the least structural benefit (pure markup repetition), and the forms work correctly today. Best done as a dedicated, independently-reviewed pass rather than bundled with everything else.
 
 ---
 
-## Overall verdict
+## Overall verdict (updated 2026-12-02)
+
+> The original verdict (2026-11-30) is preserved below the line for history; this
+> is the current state.
+
+**The portal has moved from "not safe for real users" to materially
+production-hardened across all four pillars, and is in good shape for a pilot.**
+Both production bugs are fixed and live: the upload / admin-status Oops was a
+jsdom `ERR_REQUIRE_ESM` crash in the sanitizer (replaced with `sanitize-html`),
+and the localhost confirmation email was Supabase Auth config. What was the
+single biggest weakness — observability — is now the opposite: client/server/edge
+Sentry with error boundaries and a central reporter, so a bug like the Oops would
+now surface with a real stack in minutes rather than days.
+
+Pillar state:
+- **Observability** — Sentry across every runtime + `error.tsx`/`global-error.tsx`
+  capture + `console.error`→issue net + `reportError` on swallow points. (Gap:
+  source-map upload for de-minified *client* stacks; server stacks already read
+  cleanly in Vercel logs.)
+- **Security** — throw-safe `requireUser`/`requireAdmin` on every server action,
+  `write_audit` re-locked from `anon`, advisories gated to signed-in users,
+  Mailtrap sandbox can't swallow prod mail, consent-salt fails soft, Sentry PII
+  scrub, CSP violation collection wired. (Gap: flip CSP report-only → enforced
+  after watching the report logs; narrowed default-privilege grant shipped.)
+- **Performance** — instant-nav route skeleton, parallel data fetches, optimistic
+  + realtime messaging, realtime notifications, React `cache()` on `getUser`,
+  rate-limit fast-fail, AIS early-exit.
+- **Architecture** — uniform action guards, shared data helpers (`emailsFor`,
+  `getOwnerNotifyContext`, `dualRateLimit`, `fetchJsonCached`) and UI primitives
+  (`Pill`, `Eyebrow`, `EditorToolbarButton`); jsdom removed from the tree.
+
+**Remaining before a wider public launch** (none blocking a pilot): deploy the
+open commits + run the pending migrations; flip CSP to enforced; add source-map
+upload; **Playwright E2E** and a **Lighthouse/axe a11y pass** (the two biggest
+test-coverage gaps); a Supabase backup/restore drill; a user-facing audit-log
+viewer; and the one deferred cosmetic refactor (D1 FormField — see below).
+
+---
+
+### Original verdict (2026-11-30, for history)
 
 The application **code** is, with a few sharp exceptions, genuinely well-built: server
 actions return typed `{ok:false}` instead of throwing, RLS is a real default-deny
@@ -144,6 +183,15 @@ the old base). Decide whether prod uses its own Supabase project and fix DEPLOYM
 ---
 
 ## SHOULD-FIX (13)
+
+> **Status (2026-12-02): all shipped except #13's enforce-flip.** 1 ✅ (client
+> Sentry; source maps still open), 2 ✅, 3 ✅ (migration), 4 ✅ (`after()`), 5 ✅
+> (`cache()`), 6 ✅ (retry cap + timeout), 7 ✅ (matcher + try/catch + cookies),
+> 8 ✅ (`getPosts` returns []), 9 ✅ (narrowed default privileges; CI RLS
+> assertion still ◻️ — needs CI), 10 ✅ (`emailsFor` batch), 11 ✅ (callback
+> error params), 12 ✅ (fetch dedup + markets parallel + AIS early-exit), 13 ⏳
+> (report endpoint shipped; flip report-only → enforced + drop unsafe-eval is
+> owner-gated after watching the logs).
 
 1. **[me]** Wire client-side Sentry (`withSentryConfig` / `instrumentation-client.ts`) +
    `Sentry.captureException` in `error.tsx` + `global-error.tsx` + source maps. Without this
