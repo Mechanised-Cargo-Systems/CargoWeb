@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { Eyebrow } from "@/components/ui/Eyebrow";
 import { cn } from "@/lib/cn";
 
 /**
@@ -45,9 +46,7 @@ export function Widget({
     >
       <header className="flex items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
-          {eyebrow && (
-            <span className="text-[10.5px] leading-none font-bold tracking-[0.14em] text-mute">{eyebrow}</span>
-          )}
+          {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
           <h3 id={`widget-${slug(heading)}`} className="text-[15px] leading-tight font-extrabold text-ink">
             {heading}
           </h3>

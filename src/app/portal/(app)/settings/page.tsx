@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
 import { NotConfigured } from "@/components/portal/NotConfigured";
+import { Eyebrow } from "@/components/ui/Eyebrow";
 import { ProfileForm } from "@/components/portal/settings/ProfileForm";
 import { NotificationPrefsForm } from "@/components/portal/settings/NotificationPrefsForm";
 import { EmailChangeForm } from "@/components/portal/settings/EmailChangeForm";
@@ -55,7 +56,7 @@ export default async function SettingsPage() {
       </header>
 
       <section className="flex flex-col gap-3 rounded-panel border border-line bg-surface p-[clamp(20px,3vw,28px)]">
-        <span className="text-[10.5px] leading-none font-bold tracking-[0.14em] text-mute">PROFILE</span>
+        <Eyebrow>PROFILE</Eyebrow>
         <ProfileForm
           initial={{
             email: userData.user.email ?? "",
@@ -73,24 +74,22 @@ export default async function SettingsPage() {
       </section>
 
       <section className="flex flex-col gap-3 rounded-panel border border-line bg-surface p-[clamp(20px,3vw,28px)]">
-        <span className="text-[10.5px] leading-none font-bold tracking-[0.14em] text-mute">ACCOUNT EMAIL</span>
+        <Eyebrow>ACCOUNT EMAIL</Eyebrow>
         <EmailChangeForm currentEmail={userData.user.email ?? ""} />
       </section>
 
       <section className="flex flex-col gap-3 rounded-panel border border-line bg-surface p-[clamp(20px,3vw,28px)]">
-        <span className="text-[10.5px] leading-none font-bold tracking-[0.14em] text-mute">NOTIFICATIONS</span>
+        <Eyebrow>NOTIFICATIONS</Eyebrow>
         <NotificationPrefsForm initial={withDefaults(profile?.dashboard_prefs ?? null).notifications} />
       </section>
 
       <section className="flex flex-col gap-3 rounded-panel border border-line bg-surface p-[clamp(20px,3vw,28px)]">
-        <span className="text-[10.5px] leading-none font-bold tracking-[0.14em] text-mute">SECURITY</span>
+        <Eyebrow>SECURITY</Eyebrow>
         <SecuritySection />
       </section>
 
       <section className="flex flex-col gap-3 rounded-panel border border-line bg-surface p-[clamp(20px,3vw,28px)]">
-        <span className="text-[10.5px] leading-none font-bold tracking-[0.14em] text-mute">
-          RECENT ACTIVITY · LAST {activity.length}
-        </span>
+        <Eyebrow>RECENT ACTIVITY · LAST {activity.length}</Eyebrow>
         <ActivityLog entries={activity} />
       </section>
 

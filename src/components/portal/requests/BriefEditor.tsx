@@ -8,6 +8,7 @@ import Placeholder from "@tiptap/extension-placeholder";
 import { Button } from "@/components/ui/Button";
 import { updateBrief } from "@/app/portal/(app)/requests/[id]/actions";
 import { useToast } from "@/components/ui/Toast";
+import { Eyebrow } from "@/components/ui/Eyebrow";
 
 /**
  * TipTap rich-text editor for the cargo brief. Minimal extensions — starter
@@ -73,7 +74,7 @@ export function BriefEditor({ requestId, initialHtml }: { requestId: string; ini
     return (
       <section className="flex flex-col gap-3 rounded-card border border-line bg-surface p-5">
         <header className="flex items-baseline justify-between gap-3">
-          <span className="text-[10.5px] leading-none font-bold tracking-[0.14em] text-mute">CARGO BRIEF</span>
+          <Eyebrow>CARGO BRIEF</Eyebrow>
         </header>
         <div className="h-9 border-b border-line" aria-hidden="true" />
         <div className="min-h-[140px] rounded-input border border-line bg-sunk px-4 py-3 text-[14px] leading-[1.6] font-normal text-mute" aria-busy="true">
@@ -86,7 +87,7 @@ export function BriefEditor({ requestId, initialHtml }: { requestId: string; ini
   return (
     <section className="flex flex-col gap-3 rounded-card border border-line bg-surface p-5">
       <header className="flex items-baseline justify-between gap-3">
-        <span className="text-[10.5px] leading-none font-bold tracking-[0.14em] text-mute">CARGO BRIEF</span>
+        <Eyebrow>CARGO BRIEF</Eyebrow>
         {isDirty && <span className="text-[11px] font-bold text-redink">Unsaved changes</span>}
       </header>
 

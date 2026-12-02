@@ -8,6 +8,7 @@ import { IconButton } from "@/components/ui/IconButton";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Dialog } from "@/components/ui/Dialog";
 import { useToast } from "@/components/ui/Toast";
+import { Eyebrow } from "@/components/ui/Eyebrow";
 import { ContainerIcon, RefreshIcon } from "@/components/icons";
 import { AnimatedField } from "@/components/ui/AnimatedField";
 import { ShipmentMetadataCard } from "./ShipmentMetadataCard";
@@ -150,7 +151,7 @@ export function TrackingPageContent() {
           <div className="h-1.5 overflow-hidden rounded-pill bg-sunk">
             <div className="h-full w-[38%] rounded-pill bg-red" />
           </div>
-          <span className="text-[11px] leading-none font-bold tracking-[0.14em] text-mute">SEARCHING…</span>
+          <Eyebrow size="md">SEARCHING…</Eyebrow>
           <Skeleton width="55%" height="18px" />
           <Skeleton width="85%" height="18px" />
           <Skeleton width="35%" height="18px" />

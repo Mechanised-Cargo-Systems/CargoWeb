@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { SegmentedTabs } from "@/components/ui/SegmentedTabs";
 import { useToast } from "@/components/ui/Toast";
+import { Eyebrow } from "@/components/ui/Eyebrow";
 import { CopyIcon, CheckIcon } from "@/components/icons";
 import { getRequiredDocuments, type DocumentsResult } from "@/lib/documents";
 import {
@@ -132,7 +133,7 @@ export function DocumentChecklistPanel({ initialResult }: DocumentChecklistPanel
         {result && (
           <>
             <div className="flex animate-[mcsIn_0.3s_backwards] flex-col gap-2.5">
-              <span className="text-[10.5px] leading-none font-bold tracking-[0.14em] text-mute">ALWAYS REQUIRED</span>
+              <Eyebrow>ALWAYS REQUIRED</Eyebrow>
               <ul className="flex list-none flex-col gap-3">
                 {result.required.map((doc) => (
                   <li key={doc.id} className="flex items-start gap-2.5">
@@ -148,7 +149,7 @@ export function DocumentChecklistPanel({ initialResult }: DocumentChecklistPanel
 
             {result.conditional.length > 0 && (
               <div className="flex animate-[mcsIn_0.3s_backwards] flex-col gap-2.5">
-                <span className="text-[10.5px] leading-none font-bold tracking-[0.14em] text-mute">DEPENDS ON YOUR SHIPMENT</span>
+                <Eyebrow>DEPENDS ON YOUR SHIPMENT</Eyebrow>
                 <ul className="flex list-none flex-col gap-3">
                   {result.conditional.map((doc) => (
                     <li key={doc.id} className="flex items-start gap-2.5" data-conditional="true">

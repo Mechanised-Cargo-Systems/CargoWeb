@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { uploadDocument, deleteDocument } from "@/app/portal/(app)/requests/[id]/actions";
 import { useToast } from "@/components/ui/Toast";
+import { Eyebrow } from "@/components/ui/Eyebrow";
 import { cn } from "@/lib/cn";
 
 /**
@@ -95,7 +96,7 @@ export function DocumentsPanel({ requestId, initial }: { requestId: string; init
   return (
     <section className="flex flex-col gap-3 rounded-card border border-line bg-surface p-5">
       <header className="flex items-baseline justify-between gap-3">
-        <span className="text-[10.5px] leading-none font-bold tracking-[0.14em] text-mute">DOCUMENTS</span>
+        <Eyebrow>DOCUMENTS</Eyebrow>
         <span className="text-[11px] font-medium text-mute">{items.length} file{items.length === 1 ? "" : "s"}</span>
       </header>
 

@@ -5,6 +5,7 @@ import { formatLongDate } from "@/lib/formatDate";
 import { buildMetadata } from "@/lib/seo";
 import { listPublishedAdvisories } from "@/lib/data/advisories";
 import { isSupabaseConfigured } from "@/lib/supabase/server";
+import { Eyebrow } from "@/components/ui/Eyebrow";
 
 export const metadata: Metadata = {
   ...buildMetadata({ title: "Advisories", description: "Customs, port, and freight advisories from the MCS ops team.", path: "/portal/advisories" }),
@@ -90,7 +91,7 @@ export default async function AdvisoriesPage() {
 
       {sorted.length === 0 ? (
         <div className="flex flex-col gap-2 rounded-card border border-dashed border-line bg-sunk/40 p-6">
-          <span className="text-[11px] leading-none font-bold tracking-[0.14em] text-mute">ALL QUIET ON THE CORRIDOR</span>
+          <Eyebrow size="md">ALL QUIET ON THE CORRIDOR</Eyebrow>
           <p className="text-[13.5px] leading-[1.55] font-normal text-mute">
             No advisories to report. When something material changes — a border closure, a tariff update, a port
             notice, an unusual delay on the corridor — we post it here first. Quiet days mean quiet days.

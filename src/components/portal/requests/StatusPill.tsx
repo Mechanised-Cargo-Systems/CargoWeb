@@ -1,4 +1,5 @@
 import { cn } from "@/lib/cn";
+import { Pill } from "@/components/ui/Pill";
 import type { RequestStatus } from "@/lib/supabase/types";
 import { STATUS_LABELS } from "@/lib/data/requests.constants";
 
@@ -6,7 +7,8 @@ import { STATUS_LABELS } from "@/lib/data/requests.constants";
  * Status pill — one map from pipeline position to color token so every
  * surface (dashboard, list, detail header) reads identically. The tone
  * progression (mute → ink → red) echoes "nothing happening → something
- * moving → acting now", not rainbow for its own sake.
+ * moving → acting now", not rainbow for its own sake. Renders through the
+ * shared <Pill> shell (src/components/ui/Pill.tsx).
  */
 
 const TONES: Record<RequestStatus, { bg: string; dot: string; text: string }> = {
@@ -23,16 +25,8 @@ const TONES: Record<RequestStatus, { bg: string; dot: string; text: string }> = 
 export function StatusPill({ status, size = "s" }: { status: RequestStatus; size?: "s" | "m" }) {
   const tone = TONES[status];
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-pill font-bold whitespace-nowrap",
-        size === "s" ? "px-2 py-1 text-[10.5px] leading-none" : "px-3 py-1.5 text-[12px] leading-none",
-        tone.bg,
-        tone.text,
-      )}
-    >
-      <span aria-hidden="true" className={cn("size-1.5 rounded-pill", tone.dot)} />
+    <Pill size={size} className={cn(tone.bg, tone.text)} dotClassName={tone.dot}>
       {STATUS_LABELS[status]}
-    </span>
+    </Pill>
   );
 }

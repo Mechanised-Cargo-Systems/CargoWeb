@@ -1,5 +1,6 @@
 import { getWeather } from "@/lib/data/weather";
 import { Widget, WidgetError } from "./Widget";
+import { Eyebrow } from "@/components/ui/Eyebrow";
 
 /**
  * Weather widget — Dar headline + three corridor waypoints. Useful enough
@@ -17,7 +18,7 @@ export async function WeatherWidget() {
   return (
     <Widget heading="Weather" eyebrow="CORRIDOR" timestamp={outcome.fetchedAt}>
       <div className="flex flex-col gap-1">
-        <span className="text-[10.5px] leading-none font-bold tracking-[0.14em] text-mute">{lead.name.toUpperCase()}</span>
+        <Eyebrow>{lead.name.toUpperCase()}</Eyebrow>
         <div className="flex items-baseline gap-2">
           <span className="text-[length:clamp(28px,4vw,34px)] leading-none font-black tracking-[-0.025em] text-ink">
             {lead.temperature}°

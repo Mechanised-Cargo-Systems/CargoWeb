@@ -2,6 +2,7 @@ import { getVessels, isCargoLike, classifyCongestion, CONGESTION_AMBER_AT, CONGE
 import { PORTS } from "@/lib/data/operations";
 import { statusFor } from "@/lib/data/timeTz";
 import { Widget } from "./Widget";
+import { Pill } from "@/components/ui/Pill";
 import { cn } from "@/lib/cn";
 
 /**
@@ -68,25 +69,20 @@ export async function PortStatusWidget() {
 
 function StatusPill({ children, tone }: { children: React.ReactNode; tone: "ink" | "red" | "mute" }) {
   return (
-    <span
+    <Pill
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-pill px-2 py-1 text-[10.5px] leading-none font-bold whitespace-nowrap",
         tone === "ink" && "bg-sunk text-ink",
         tone === "red" && "bg-wash text-redink",
         tone === "mute" && "bg-sunk text-mute",
       )}
+      dotClassName={cn(
+        tone === "ink" && "bg-ink",
+        tone === "red" && "bg-red",
+        tone === "mute" && "bg-mute",
+      )}
     >
-      <span
-        aria-hidden="true"
-        className={cn(
-          "size-1.5 rounded-pill",
-          tone === "ink" && "bg-ink",
-          tone === "red" && "bg-red",
-          tone === "mute" && "bg-mute",
-        )}
-      />
       {children}
-    </span>
+    </Pill>
   );
 }
 
@@ -114,27 +110,22 @@ function CongestionPill({
     sparseAis ? "Free AIS tier returned no reports for this window — East Africa coverage is sparse; this isn't a port-is-empty signal." :
     `${count} vessels in port + anchorage (AIS). Rule: <${CONGESTION_AMBER_AT} → Green, ${CONGESTION_AMBER_AT}-${CONGESTION_RED_AT - 1} → Amber, ≥${CONGESTION_RED_AT} → Red (cargo-class vessels only).`;
   return (
-    <span
+    <Pill
       title={title}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-pill px-2 py-1 text-[10.5px] leading-none font-bold whitespace-nowrap",
         tone === "green" && "bg-[color-mix(in_oklab,var(--sunk),green_12%)] text-ink",
         tone === "amber" && "bg-wash text-redink",
         tone === "red" && "bg-red text-white",
         tone === "mute" && "bg-sunk text-mute",
       )}
+      dotClassName={cn(
+        tone === "green" && "bg-[color-mix(in_oklab,var(--ink),lime_60%)]",
+        tone === "amber" && "bg-red",
+        tone === "red" && "bg-white",
+        tone === "mute" && "bg-mute",
+      )}
     >
-      <span
-        aria-hidden="true"
-        className={cn(
-          "size-1.5 rounded-pill",
-          tone === "green" && "bg-[color-mix(in_oklab,var(--ink),lime_60%)]",
-          tone === "amber" && "bg-red",
-          tone === "red" && "bg-white",
-          tone === "mute" && "bg-mute",
-        )}
-      />
       {label}
-    </span>
+    </Pill>
   );
 }

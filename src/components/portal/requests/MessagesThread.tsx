@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { postMessage } from "@/app/portal/(app)/requests/[id]/actions";
 import { createClient } from "@/lib/supabase/client";
 import { MessageComposer } from "./MessageComposer";
+import { Eyebrow } from "@/components/ui/Eyebrow";
 import { cn } from "@/lib/cn";
 
 export interface MessageItem {
@@ -201,7 +202,7 @@ export function MessagesThread({
   return (
     <section className="flex flex-col gap-3 rounded-card border border-line bg-surface p-5">
       <header className="flex items-baseline justify-between gap-3">
-        <span className="text-[10.5px] leading-none font-bold tracking-[0.14em] text-mute">THREAD</span>
+        <Eyebrow>THREAD</Eyebrow>
         <span className="text-[11px] font-medium text-mute">{all.length} message{all.length === 1 ? "" : "s"}</span>
       </header>
 

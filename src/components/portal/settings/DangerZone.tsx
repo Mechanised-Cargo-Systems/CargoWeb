@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
+import { Eyebrow } from "@/components/ui/Eyebrow";
 import { exportMyData, deleteMyAccount } from "@/app/portal/(app)/settings/actions";
 
 /**
@@ -54,7 +55,7 @@ export function DangerZone() {
   return (
     <div className="flex flex-col gap-5">
       <section className="rounded-card border border-line bg-surface p-5">
-        <span className="text-[10.5px] leading-none font-bold tracking-[0.14em] text-mute">DATA EXPORT</span>
+        <Eyebrow>DATA EXPORT</Eyebrow>
         <p className="mt-2 text-[13px] leading-[1.5] font-normal text-mute">
           Download everything we have on you as one JSON file: your profile, all your requests, every message you
           sent, and metadata for every document you uploaded. Document files themselves stay in storage — ask us

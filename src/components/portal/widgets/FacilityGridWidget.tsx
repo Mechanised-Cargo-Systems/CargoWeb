@@ -1,6 +1,7 @@
 import { BORDERS, ICDS, WEIGHBRIDGES, type Facility } from "@/lib/data/operations";
 import { statusFor } from "@/lib/data/timeTz";
 import { Widget } from "./Widget";
+import { Pill } from "@/components/ui/Pill";
 import { cn } from "@/lib/cn";
 
 /**
@@ -24,25 +25,21 @@ function FacilityGrid({ facilities, heading, eyebrow }: { facilities: Facility[]
                 <span className="text-[13px] leading-tight font-extrabold text-ink">{f.name}</span>
                 <span className="truncate text-[11px] leading-tight font-medium text-mute">{f.region}</span>
               </div>
-              <span
+              <Pill
                 className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 rounded-pill px-2 py-1 text-[10.5px] leading-none font-bold whitespace-nowrap",
+                  "shrink-0",
                   status.tone === "open" && "bg-sunk text-ink",
                   status.tone === "closing" && "bg-wash text-redink",
                   status.tone === "closed" && "bg-sunk text-mute",
                 )}
+                dotClassName={cn(
+                  status.tone === "open" && "bg-ink",
+                  status.tone === "closing" && "bg-red",
+                  status.tone === "closed" && "bg-mute",
+                )}
               >
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "size-1.5 rounded-pill",
-                    status.tone === "open" && "bg-ink",
-                    status.tone === "closing" && "bg-red",
-                    status.tone === "closed" && "bg-mute",
-                  )}
-                />
                 {status.label}
-              </span>
+              </Pill>
             </div>
           );
         })}

@@ -6,6 +6,7 @@ import { listAllAdvisories } from "@/lib/data/advisories";
 import { isSupabaseConfigured } from "@/lib/supabase/server";
 import { NotConfigured } from "@/components/portal/NotConfigured";
 import { AdvisoryRowActions } from "@/components/portal/admin/AdvisoryRowActions";
+import { Eyebrow } from "@/components/ui/Eyebrow";
 import { buildMetadata } from "@/lib/seo";
 import { cn } from "@/lib/cn";
 
@@ -80,7 +81,7 @@ function Section({
 }) {
   return (
     <section className="flex flex-col gap-2">
-      <span className="text-[10.5px] leading-none font-bold tracking-[0.14em] text-mute">{label}</span>
+      <Eyebrow>{label}</Eyebrow>
       {rows.length === 0 ? (
         <div className="rounded-card border border-dashed border-line bg-sunk/40 p-5 text-[13px] text-mute">{emptyCopy}</div>
       ) : (

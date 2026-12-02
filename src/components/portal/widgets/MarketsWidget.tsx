@@ -1,5 +1,6 @@
 import { getMarkets } from "@/lib/data/markets";
 import { Widget, WidgetError } from "./Widget";
+import { Eyebrow } from "@/components/ui/Eyebrow";
 
 /**
  * Markets widget — headline rate is "1 USD = X TZS" because that's what
@@ -27,7 +28,7 @@ export async function MarketsWidget() {
   return (
     <Widget heading="Markets" eyebrow="RATES · USD BASE" timestamp={fetchedAt}>
       <div className="flex flex-col gap-1">
-        <span className="text-[10.5px] leading-none font-bold tracking-[0.14em] text-mute">1 USD BUYS</span>
+        <Eyebrow>1 USD BUYS</Eyebrow>
         <div className="flex items-baseline gap-2">
           <span className="text-[length:clamp(28px,4vw,34px)] leading-none font-black tracking-[-0.025em] text-ink">
             {fmt(data.rates.TZS, 0)}

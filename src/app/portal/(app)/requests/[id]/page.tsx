@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/Button";
+import { Eyebrow } from "@/components/ui/Eyebrow";
 import { StatusPill } from "@/components/portal/requests/StatusPill";
 import { BriefEditor } from "@/components/portal/requests/BriefEditor";
 import { DocumentsPanel, type DocumentItem } from "@/components/portal/requests/DocumentsPanel";
@@ -141,7 +142,7 @@ export default async function RequestDetailPage({
             />
           )}
           <div className="rounded-card border border-line bg-surface p-5">
-            <span className="text-[10.5px] leading-none font-bold tracking-[0.14em] text-mute">DETAILS</span>
+            <Eyebrow>DETAILS</Eyebrow>
             <ul className="mt-3 flex flex-col gap-2 text-[12.5px] leading-tight">
               {metaRows.map(([k, v]) => (
                 <li key={k} className="flex items-center justify-between gap-2 border-t border-line pt-2 first:border-none first:pt-0">
