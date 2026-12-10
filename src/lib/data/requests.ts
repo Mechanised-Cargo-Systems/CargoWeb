@@ -13,7 +13,7 @@ import type { Database, RequestStatus } from "@/lib/supabase/types";
 
 export type RequestRow = Database["public"]["Tables"]["requests"]["Row"];
 
-export { STATUS_LABELS, BUCKET_LABELS } from "./requests.constants";
+export { STATUS_LABELS, BUCKET_LABELS, ADMIN_STATUSES } from "./requests.constants";
 export type { RequestBucket } from "./requests.constants";
 
 import type { RequestBucket } from "./requests.constants";

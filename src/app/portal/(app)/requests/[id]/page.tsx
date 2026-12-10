@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Button } from "@/components/ui/Button";
 import { Eyebrow } from "@/components/ui/Eyebrow";
 import { StatusPill } from "@/components/portal/requests/StatusPill";
 import { BriefEditor } from "@/components/portal/requests/BriefEditor";
@@ -13,7 +12,7 @@ import { currentUserIsAdmin, emailFor } from "@/lib/data/admin";
 import { getCachedUser, isSupabaseConfigured } from "@/lib/supabase/server";
 import { NotConfigured } from "@/components/portal/NotConfigured";
 import { AdminControls } from "@/components/portal/admin/AdminControls";
-import { submitDraft, archiveRequest } from "@/app/portal/(app)/requests/actions";
+import { RequestOwnerActions } from "@/components/portal/requests/RequestOwnerActions";
 import { buildMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = {
@@ -55,6 +54,10 @@ export default async function RequestDetailPage({
   ]);
   if (!request) notFound();
   const currentUserId = user?.id ?? "";
+  const isOwner = request.created_by === currentUserId;
+  // Mirrors the database: owners can edit the brief while the request is a
+  // draft or awaiting review (requests_owner_update); admins always can.
+  const canEditBrief = isAdmin || (isOwner && (request.status === "draft" || request.status === "submitted"));
   const claimedEmail = request.assigned_to ? await emailFor(request.assigned_to) : null;
 
   // Each document's download goes through our own stable route
@@ -105,23 +108,12 @@ export default async function RequestDetailPage({
             {request.title}
           </h1>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {request.status === "draft" && (
-            <form action={submitForm(submitDraft, request.id)}>
-              <Button type="submit" variant="primary">Submit to ops</Button>
-            </form>
-          )}
-          {!["archived", "completed"].includes(request.status) && (
-            <form action={submitForm(archiveRequest, request.id)}>
-              <Button type="submit" variant="secondary">Archive</Button>
-            </form>
-          )}
-        </div>
+        {isOwner && <RequestOwnerActions requestId={request.id} status={request.status} />}
       </header>
 
       <div className="grid grid-cols-1 gap-5 min-[960px]:grid-cols-[1fr_280px]">
         <div className="flex flex-col gap-4">
-          <BriefEditor requestId={request.id} initialHtml={request.cargo_summary ?? ""} />
+          <BriefEditor requestId={request.id} initialHtml={request.cargo_summary ?? ""} editable={canEditBrief} />
           <DocumentsPanel requestId={request.id} initial={documentItems} />
           <MessagesThread
             requestId={request.id}
@@ -156,21 +148,6 @@ export default async function RequestDetailPage({
       </div>
     </div>
   );
-}
-
-/**
- * Tiny helper so the form's `action` prop still takes one FormData arg but
- * the id gets injected without plumbing it through every caller.
- */
-function submitForm(
-  action: (fd: FormData) => Promise<unknown>,
-  id: string,
-): (fd: FormData) => Promise<void> {
-  return async (fd) => {
-    "use server";
-    fd.set("id", id);
-    await action(fd);
-  };
 }
 
 function truncate(s: string, n: number): string {

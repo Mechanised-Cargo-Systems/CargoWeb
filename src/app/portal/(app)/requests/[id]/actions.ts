@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
-import { sanitizeMessageHtml } from "@/lib/sanitize";
+import { sanitizeMessageHtml, sanitizeAdvisoryHtml } from "@/lib/sanitize";
 import { createClient } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/guards";
 import { rateLimit, formatResetDelta } from "@/lib/ratelimit";
@@ -131,25 +131,46 @@ export async function uploadDocument(formData: FormData): Promise<ActionResult<{
   return { ok: true, data: { id: data.id } };
 }
 
+const DeleteDocumentSchema = z.object({
+  id: z.string().uuid(),
+  requestId: z.string().uuid(),
+});
+
 export async function deleteDocument(formData: FormData): Promise<ActionResult<null>> {
   const auth = await requireUser();
   if (!auth.ok) return auth;
   const { supabase } = auth.data;
 
-  const id = String(formData.get("id") ?? "").trim();
-  const requestId = String(formData.get("requestId") ?? "").trim();
-  if (!id || !requestId) return { ok: false, error: { message: "Missing id." } };
+  const ids = DeleteDocumentSchema.safeParse({
+    id: String(formData.get("id") ?? "").trim(),
+    requestId: String(formData.get("requestId") ?? "").trim(),
+  });
+  if (!ids.success) return { ok: false, error: { message: "Missing id." } };
+  const { id, requestId } = ids.data;
 
-  // Fetch the storage path first so we can delete the object AFTER the row;
-  // if the row delete fails (RLS, wrong user), we leave storage untouched.
-  const { data: doc } = await supabase.from("documents").select("storage_path").eq("id", id).maybeSingle();
-  const { error } = await supabase.from("documents").delete().eq("id", id);
-  if (error) {
-    console.error("[docs.delete] metadata:", error.message);
-    return { ok: false, error: { message: "Couldn't delete — you can only delete your own uploads." } };
+  // DELETE … RETURNING storage_path: one round-trip, and the returned rows
+  // tell us whether anything was actually deleted. RLS filtering a delete to
+  // zero rows is NOT an error in Supabase — the old code reported success
+  // when a member tried to delete someone else's upload. Storage is only
+  // touched after the row is confirmed gone.
+  const { data: deleted, error } = await supabase
+    .from("documents")
+    .delete()
+    .eq("id", id)
+    .select("storage_path");
+  if (error || !deleted?.length) {
+    if (error) console.error("[docs.delete] metadata:", error.message);
+    return { ok: false, error: { message: "Couldn't delete — you can only delete files you uploaded." } };
   }
-  if (doc?.storage_path) {
-    await supabase.storage.from("request-documents").remove([doc.storage_path]);
+  const { data: removed, error: storageError } = await supabase.storage
+    .from("request-documents")
+    .remove(deleted.map((d) => d.storage_path));
+  // Storage also reports an RLS-filtered remove as success with an empty
+  // list, so compare counts. The row is already gone (the user-visible
+  // outcome); an orphaned object is an ops clean-up item, not a user error —
+  // but it must be visible.
+  if (storageError || (removed?.length ?? 0) < deleted.length) {
+    reportError("docs.delete.storage", storageError ?? new Error("storage object not removed"), { documentId: id });
   }
   revalidatePath(`/portal/requests/${requestId}`);
   return { ok: true, data: null };
@@ -245,8 +266,9 @@ export async function postMessage(formData: FormData): Promise<ActionResult<{ id
     return { ok: false, error: { message: "Couldn't post that message. Try again." } };
   }
 
-  // Bump the parent request's updated_at so the list re-sorts.
-  await supabase.from("requests").update({ updated_at: new Date().toISOString() }).eq("id", parsed.data.requestId);
+  // The parent request's updated_at is bumped by the messages_bump_request
+  // trigger (migration 20261210000001), so the inbox re-sorts for every
+  // poster — the owner's own client can't update a request past 'submitted'.
 
   // Fan out notifications — never for internal notes (admin-only visibility).
   // All notification plumbing is best-effort: a failed send never turns into
@@ -316,8 +338,8 @@ async function fanOutMessageNotification(requestId: string, authorId: string): P
 async function notifyOwnerByEmail(ownerUserId: string, requestTitle: string, requestId: string): Promise<void> {
   try {
     // Honour the owner's opt-out before spending the Mailtrap quota + attention.
-    const ctx = await getOwnerNotifyContext(ownerUserId);
-    if (!ctx || !ctx.notifications.emailOnMessage || !ctx.email) return;
+    const ctx = await getOwnerNotifyContext(ownerUserId, "emailOnMessage");
+    if (!ctx) return;
     await sendEmail({
       to: ctx.email,
       subject: `${company.shortName}: new reply on "${requestTitle}"`,
@@ -347,13 +369,21 @@ export async function updateBrief(formData: FormData): Promise<ActionResult<null
   if (!parsed.success) {
     return { ok: false, error: { message: parsed.error.issues[0]?.message ?? "Invalid input." } };
   }
-  const { error } = await supabase
+  // TipTap output is HTML — run it through the same allowlist as every other
+  // stored rich text (src/lib/sanitize.ts is the single trust boundary). The
+  // brief toolbar offers headings, so the advisory allowlist fits.
+  const brief = sanitizeAdvisoryHtml(parsed.data.brief).trim();
+
+  // `.select()` so an RLS-filtered zero-row update (not the user's request)
+  // is reported instead of silently "saved".
+  const { data, error } = await supabase
     .from("requests")
-    .update({ cargo_summary: parsed.data.brief || null })
-    .eq("id", parsed.data.requestId);
-  if (error) {
-    console.error("[brief.update]", error.message);
-    return { ok: false, error: { message: "Couldn't save the brief. Try again." } };
+    .update({ cargo_summary: brief || null })
+    .eq("id", parsed.data.requestId)
+    .select("id");
+  if (error || !data?.length) {
+    if (error) console.error("[brief.update]", error.message);
+    return { ok: false, error: { message: "Couldn't save the brief. Refresh and try again." } };
   }
   revalidatePath(`/portal/requests/${parsed.data.requestId}`);
   return { ok: true, data: null };

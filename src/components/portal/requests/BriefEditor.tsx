@@ -23,7 +23,20 @@ import { EditorToolbarButton } from "@/components/ui/EditorToolbarButton";
  * ops team reads the raw HTML in their email client and formatted text just
  * carries over.
  */
-export function BriefEditor({ requestId, initialHtml }: { requestId: string; initialHtml: string }) {
+export function BriefEditor({
+  requestId,
+  initialHtml,
+  editable = true,
+}: {
+  requestId: string;
+  initialHtml: string;
+  /**
+   * False once the database would refuse the save (owner on a request the
+   * MCS team has started on). Renders the brief read-only instead of letting
+   * the user type, hit Save and get an error.
+   */
+  editable?: boolean;
+}) {
   const router = useRouter();
   const { addToast } = useToast();
   const [isDirty, setIsDirty] = useState(false);
@@ -40,6 +53,7 @@ export function BriefEditor({ requestId, initialHtml }: { requestId: string; ini
       Placeholder.configure({ placeholder: "Describe the cargo — contents, packaging, pallets, any special handling. Add any HS codes you know." }),
     ],
     content: initialHtml || "",
+    editable,
     onUpdate: () => setIsDirty(true),
     editorProps: {
       attributes: {
@@ -80,6 +94,24 @@ export function BriefEditor({ requestId, initialHtml }: { requestId: string; ini
         <div className="h-9 border-b border-line" aria-hidden="true" />
         <div className="min-h-[140px] rounded-input border border-line bg-sunk px-4 py-3 text-[14px] leading-[1.6] font-normal text-mute" aria-busy="true">
           <span className="opacity-60">{initialHtml ? "Opening saved brief…" : "Loading editor…"}</span>
+        </div>
+      </section>
+    );
+  }
+
+  if (!editable) {
+    return (
+      <section className="flex flex-col gap-3 rounded-card border border-line bg-surface p-5">
+        <header className="flex items-baseline justify-between gap-3">
+          <Eyebrow>CARGO BRIEF</Eyebrow>
+          <span className="text-[11px] font-medium text-mute">Locked — message the MCS team to change it</span>
+        </header>
+        <div className="rounded-input border border-line bg-sunk">
+          {initialHtml ? (
+            <EditorContent editor={editor} />
+          ) : (
+            <p className="px-4 py-3 text-[14px] leading-[1.6] text-mute">No brief was added.</p>
+          )}
         </div>
       </section>
     );

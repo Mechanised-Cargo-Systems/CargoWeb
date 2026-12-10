@@ -8,26 +8,9 @@ import { sendEmail, isEmailConfigured } from "@/lib/email";
 import { requireAdmin } from "@/lib/guards";
 import { reportError } from "@/lib/observability";
 import { company, baseURL } from "@/content/site";
-import { STATUS_LABELS } from "@/lib/data/requests";
+import { STATUS_LABELS, ADMIN_STATUSES } from "@/lib/data/requests";
 import type { RequestStatus } from "@/lib/supabase/types";
 import type { ActionResult } from "@/app/portal/actions";
-
-/**
- * Admin mutations. Each action re-verifies `currentUserIsAdmin()` as
- * defence in depth — RLS already gates these at the database layer, but
- * a layered app-side check makes a logic error in RLS a 403 rather than
- * silent success on the wrong row.
- */
-
-const ADMIN_STATUSES: readonly RequestStatus[] = [
-  "submitted",
-  "in_review",
-  "quoted",
-  "confirmed",
-  "in_transit",
-  "completed",
-  "archived",
-];
 
 const ChangeStatusSchema = z.object({
   requestId: z.string().uuid(),
@@ -131,10 +114,9 @@ async function notifyStatusChange(requestId: string, title: string, ownerId: str
     ]);
     if (isEmailConfigured()) {
       // In-app notification above always fires; only transactional email
-      // respects the owner's opt-out. One admin-client round-trip resolves both
-      // the prefs and the email (see getOwnerNotifyContext).
-      const ctx = await getOwnerNotifyContext(ownerId);
-      if (ctx && ctx.notifications.emailOnStatus && ctx.email) {
+      // respects the owner's opt-out (getOwnerNotifyContext short-circuits on it).
+      const ctx = await getOwnerNotifyContext(ownerId, "emailOnStatus");
+      if (ctx) {
         await sendEmail({
           to: ctx.email,
           subject: `${company.shortName}: "${title}" is now ${label}`,

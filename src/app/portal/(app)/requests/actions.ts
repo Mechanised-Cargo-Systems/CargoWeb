@@ -13,9 +13,10 @@ import type { ActionResult } from "@/app/portal/actions";
  * Server actions for requests. Validation at every boundary; RLS at the DB
  * layer stops any "forgot to scope by user" bug from exposing data.
  *
- * Status transitions beyond `submitted` are admin-only — enforced in the RLS
- * policy, not here, so even a bypassed action can't change them. These
- * actions only move `draft → submitted`, `anything → archived (owner)`.
+ * Status transitions beyond `submitted` are admin-only — enforced in the
+ * database (insert policy + `enforce_request_member_rules` trigger, migration
+ * 20261210000001), so even a direct PostgREST call can't change them. These
+ * actions only move `draft → submitted` and `open → archived` (owner).
  */
 
 const CreateSchema = z.object({
@@ -60,19 +61,8 @@ export async function createRequest(formData: FormData): Promise<ActionResult<{ 
   // way. The dashboard banner is the first-touch prompt; this is the
   // belt-and-braces check.
   if (submit) {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("terms_accepted_at")
-      .eq("id", user.id)
-      .maybeSingle();
-    if (!profile?.terms_accepted_at) {
-      return {
-        ok: false,
-        error: {
-          message: "Please accept the Terms & Privacy on the dashboard before submitting your first request. (You can still Save as draft.)",
-        },
-      };
-    }
+    const termsError = await requireTermsAccepted(supabase, user.id);
+    if (termsError) return termsError;
   }
 
   const { data, error } = await supabase
@@ -106,18 +96,35 @@ export async function createRequest(formData: FormData): Promise<ActionResult<{ 
   redirect(`/portal/requests/${data.id}`);
 }
 
+const IdSchema = z.string().uuid();
+
 export async function submitDraft(formData: FormData): Promise<ActionResult<null>> {
   const auth = await requireUser();
   if (!auth.ok) return auth;
-  const { supabase } = auth.data;
+  const { supabase, user } = auth.data;
 
-  const id = String(formData.get("id") ?? "").trim();
-  if (!id) return { ok: false, error: { message: "Missing request id." } };
+  const parsedId = IdSchema.safeParse(String(formData.get("id") ?? "").trim());
+  if (!parsedId.success) return { ok: false, error: { message: "Missing request id." } };
+  const id = parsedId.data;
 
-  const { error } = await supabase.from("requests").update({ status: "submitted" }).eq("id", id);
-  if (error) {
-    console.error("[requests.submitDraft]", error.message);
-    return { ok: false, error: { message: "Couldn't submit — refresh and try again." } };
+  // Same Terms gate createRequest applies on submit — without it, "save as
+  // draft, then Submit to ops" skipped acceptance entirely.
+  const termsError = await requireTermsAccepted(supabase, user.id);
+  if (termsError) return termsError;
+
+  // `.eq("status", "draft")` + `.select()` so a request that's already past
+  // draft (or one RLS hides) updates zero rows and is reported as such.
+  // Supabase returns no error for an RLS-filtered zero-row update, so without
+  // the row check this used to claim success and write an audit row anyway.
+  const { data, error } = await supabase
+    .from("requests")
+    .update({ status: "submitted" })
+    .eq("id", id)
+    .eq("status", "draft")
+    .select("id");
+  if (error || !data?.length) {
+    if (error) console.error("[requests.submitDraft]", error.message);
+    return { ok: false, error: { message: "Couldn't submit — this request may already be submitted. Refresh to see its current status." } };
   }
   await writeAudit(supabase, "request.submitted", id);
   revalidatePath(`/portal/requests/${id}`);
@@ -130,18 +137,45 @@ export async function archiveRequest(formData: FormData): Promise<ActionResult<n
   if (!auth.ok) return auth;
   const { supabase } = auth.data;
 
-  const id = String(formData.get("id") ?? "").trim();
-  if (!id) return { ok: false, error: { message: "Missing request id." } };
+  const parsedId = IdSchema.safeParse(String(formData.get("id") ?? "").trim());
+  if (!parsedId.success) return { ok: false, error: { message: "Missing request id." } };
+  const id = parsedId.data;
 
-  const { error } = await supabase.from("requests").update({ status: "archived" }).eq("id", id);
-  if (error) {
-    console.error("[requests.archive]", error.message);
-    return { ok: false, error: { message: "Couldn't archive — you can only archive your own requests." } };
+  // Mirrors the page (no Archive button on archived/completed requests) and
+  // the DB trigger. `.select()` turns an RLS-filtered no-op into an error.
+  const { data, error } = await supabase
+    .from("requests")
+    .update({ status: "archived" })
+    .eq("id", id)
+    .not("status", "in", "(archived,completed)")
+    .select("id");
+  if (error || !data?.length) {
+    if (error) console.error("[requests.archive]", error.message);
+    return { ok: false, error: { message: "Couldn't archive — you can only archive your own open requests. Refresh and try again." } };
   }
   await writeAudit(supabase, "request.archived", id);
   revalidatePath(`/portal/requests/${id}`);
   revalidatePath("/portal/requests");
   return { ok: true, data: null };
+}
+
+/** Returns a typed error when the user hasn't accepted the Terms yet, else null. */
+async function requireTermsAccepted(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+): Promise<ActionResult<never> | null> {
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("terms_accepted_at")
+    .eq("id", userId)
+    .maybeSingle();
+  if (profile?.terms_accepted_at) return null;
+  return {
+    ok: false,
+    error: {
+      message: "Please accept the Terms & Privacy on the dashboard before submitting your first request. (You can still Save as draft.)",
+    },
+  };
 }
 
 /**

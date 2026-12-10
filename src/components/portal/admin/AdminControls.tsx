@@ -5,18 +5,8 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { adminChangeStatus, adminClaim, adminUnassign } from "@/app/portal/(app)/admin/actions";
-import { STATUS_LABELS } from "@/lib/data/requests.constants";
+import { STATUS_LABELS, ADMIN_STATUSES } from "@/lib/data/requests.constants";
 import type { RequestStatus } from "@/lib/supabase/types";
-
-const SELECTABLE_STATUSES: RequestStatus[] = [
-  "submitted",
-  "in_review",
-  "quoted",
-  "confirmed",
-  "in_transit",
-  "completed",
-  "archived",
-];
 
 /**
  * Admin-only controls shown on the request detail page. Status picker,
@@ -68,7 +58,7 @@ export function AdminControls({
           onChange={(e) => change(adminChangeStatus, { status: e.target.value })}
           className="rounded-input border border-line bg-surface px-3 py-2 text-[13.5px] leading-none font-bold text-ink focus:border-red focus:shadow-[0_0_0_4px_var(--wash2)] focus:outline-none"
         >
-          {SELECTABLE_STATUSES.map((s) => (
+          {ADMIN_STATUSES.map((s) => (
             <option key={s} value={s}>
               {STATUS_LABELS[s]}
             </option>

@@ -23,6 +23,19 @@ export const STATUS_LABELS: Record<RequestStatus, string> = {
 
 export type RequestBucket = "active" | "draft" | "completed" | "archived" | "all";
 
+/** Every status an admin can transition a request TO — all except "draft"
+ *  (only the owner sees that). Shared between the admin action validator and
+ *  the AdminControls status picker so the two can never diverge. */
+export const ADMIN_STATUSES: readonly RequestStatus[] = [
+  "submitted",
+  "in_review",
+  "quoted",
+  "confirmed",
+  "in_transit",
+  "completed",
+  "archived",
+] as const;
+
 export const BUCKET_LABELS: Record<RequestBucket, string> = {
   active: "Active",
   draft: "Drafts",
