@@ -3,6 +3,7 @@
 import { useState, useTransition, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
+import { FIELD_CLASSES, LABEL_CLASSES } from "@/components/ui/FormField";
 import { changeEmail } from "@/app/portal/(app)/settings/actions";
 
 /**
@@ -63,18 +64,14 @@ export function EmailChangeForm({ currentEmail }: { currentEmail: string }) {
     );
   }
 
-  const FIELD =
-    "rounded-input border border-line bg-sunk px-4 py-3 text-[14.5px] leading-none font-medium text-ink placeholder:text-mute focus:border-red focus:shadow-[0_0_0_4px_var(--wash2)] focus:outline-none disabled:opacity-60";
-  const LABEL = "text-[11px] leading-none font-bold tracking-[0.08em] text-mute";
-
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-3">
       <label className="flex flex-col gap-1.5">
-        <span className={LABEL}>NEW EMAIL ADDRESS</span>
+        <span className={LABEL_CLASSES}>NEW EMAIL ADDRESS</span>
         <input
           type="email"
           autoComplete="email"
-          className={FIELD}
+          className={FIELD_CLASSES}
           placeholder="you@newcompany.com"
           value={newEmail}
           onChange={(e) => setNewEmail(e.target.value)}

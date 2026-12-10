@@ -10,7 +10,7 @@ export function SecuritySection() {
   const [isPending, startTransition] = useTransition();
 
   return (
-    <div className="flex items-start justify-between gap-4">
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
       <p className="max-w-[460px] text-[13px] leading-[1.5] font-normal text-mute">
         Signs every device out, including this one — use it if you think your account was accessed somewhere you
         didn&apos;t expect. You&apos;ll need to sign back in here afterwards.
@@ -20,7 +20,7 @@ export function SecuritySection() {
         variant="secondary"
         disabled={isPending}
         onClick={() => startTransition(() => signOutEverywhere())}
-        className="shrink-0"
+        className="shrink-0 self-start"
       >
         {isPending ? "Signing out…" : "Sign out everywhere"}
       </Button>

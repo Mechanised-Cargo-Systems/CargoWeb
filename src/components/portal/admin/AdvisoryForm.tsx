@@ -8,6 +8,7 @@ import Placeholder from "@tiptap/extension-placeholder";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { EditorToolbarButton } from "@/components/ui/EditorToolbarButton";
+import { FIELD_CLASSES, LABEL_CLASSES } from "@/components/ui/FormField";
 import { createAdvisory, updateAdvisory } from "@/app/portal/(app)/admin/advisories/actions";
 
 /**
@@ -112,9 +113,8 @@ export function AdvisoryForm({ initial }: { initial?: AdvisoryInitial }) {
     });
   }
 
-  const FIELD =
-    "rounded-input border border-line bg-sunk px-4 py-3 text-[14.5px] leading-none font-medium text-ink placeholder:text-mute focus:border-red focus:shadow-[0_0_0_4px_var(--wash2)] focus:outline-none disabled:opacity-60";
-  const LABEL = "text-[11px] leading-none font-bold tracking-[0.08em] text-mute";
+  const FIELD = FIELD_CLASSES;
+  const LABEL = LABEL_CLASSES;
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">

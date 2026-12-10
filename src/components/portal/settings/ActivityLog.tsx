@@ -61,11 +61,11 @@ export function ActivityLog({ entries }: { entries: AuditLogRow[] }) {
             className="flex items-center justify-between gap-3 border-b border-line py-2 text-[13px] last:border-b-0"
           >
             {href ? (
-              <Link href={href} className="font-semibold text-ink no-underline hover:text-redink hover:underline">
+              <Link href={href} className="min-w-0 truncate font-semibold text-ink no-underline hover:text-redink hover:underline">
                 {label}
               </Link>
             ) : (
-              <span className="font-semibold text-ink">{label}</span>
+              <span className="min-w-0 truncate font-semibold text-ink">{label}</span>
             )}
             <span className="shrink-0 font-medium text-mute">{relativeTime(row.created_at)}</span>
           </li>

@@ -3,6 +3,7 @@
 import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
+import { FIELD_CLASSES_LG, LABEL_CLASSES } from "@/components/ui/FormField";
 import { updatePassword } from "@/app/portal/actions";
 
 /**
@@ -22,9 +23,8 @@ export function ResetPasswordForm() {
   const [success, setSuccess] = useState(false);
   const [isPending, startTransition] = useTransition();
 
-  const FIELD =
-    "rounded-input border border-line bg-sunk px-4 py-3.5 text-[15px] leading-none font-medium text-ink placeholder:text-mute focus:border-red focus:shadow-[0_0_0_4px_var(--wash2)] focus:outline-none disabled:opacity-60";
-  const LABEL = "text-[11px] leading-none font-bold tracking-[0.08em] text-mute";
+  const FIELD = FIELD_CLASSES_LG;
+  const LABEL = LABEL_CLASSES;
 
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
