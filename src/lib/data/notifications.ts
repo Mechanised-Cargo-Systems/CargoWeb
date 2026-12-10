@@ -47,16 +47,21 @@ export async function listAdminUserIds(): Promise<string[]> {
 }
 
 /**
- * Resolve a request owner's notification preferences + email in one shot via
- * the service-role client. Both email notifiers (new-message fan-out and admin
- * status-change) need the same block — owner's dashboard_prefs + their email
- * (auth.users isn't readable without the admin client) — so it lives here once.
- * Returns null if the context can't be resolved; the caller decides which pref
- * flag gates the send.
+ * Resolve the email address to notify a request owner at, respecting their
+ * preference. Both email notifiers (new-message fan-out and admin status-change)
+ * need the same block — owner's dashboard_prefs + their email (auth.users isn't
+ * readable without the admin client) — so it lives here once.
+ *
+ * `requiredPref` is the toggle the caller cares about (emailOnMessage /
+ * emailOnStatus): the preference is checked FIRST and we short-circuit on an
+ * opt-out, so an opted-out owner costs no getUserById round-trip. Returns the
+ * email to send to, or null when the owner opted out / has no email / lookup
+ * failed (caller simply skips the send).
  */
 export async function getOwnerNotifyContext(
   ownerUserId: string,
-): Promise<{ notifications: NotificationPrefs; email: string | null } | null> {
+  requiredPref: keyof NotificationPrefs,
+): Promise<{ email: string } | null> {
   try {
     const admin = createAdminClient();
     const { data: profile } = await admin
@@ -65,8 +70,15 @@ export async function getOwnerNotifyContext(
       .eq("id", ownerUserId)
       .maybeSingle();
     const { notifications } = withDefaults(profile?.dashboard_prefs ?? null);
-    const { data } = await admin.auth.admin.getUserById(ownerUserId);
-    return { notifications, email: data?.user?.email ?? null };
+    if (!notifications[requiredPref]) return null; // opted out — skip the email lookup
+
+    const { data, error } = await admin.auth.admin.getUserById(ownerUserId);
+    if (error) {
+      console.error("[notifications.ownerContext]", error.message);
+      return null;
+    }
+    const email = data?.user?.email;
+    return email ? { email } : null;
   } catch (error) {
     reportError("notifications.ownerContext", error);
     return null;

@@ -27,10 +27,19 @@ export type ActionResult<T = null> =
  * poisoned `next` can't bounce the user off-site.
  */
 async function callbackUrl(nextParam?: string): Promise<string> {
-  const hdrs = await headers();
-  const host = hdrs.get("host");
-  const proto = hdrs.get("x-forwarded-proto") ?? (host?.includes("localhost") ? "http" : "https");
-  const origin = host ? `${proto}://${host}` : baseURL;
+  // In production, use the known baseURL rather than trusting the Host header —
+  // a poisoned Host can't redirect confirmation links to an attacker's domain.
+  // In dev, derive the origin from the request so localhost/Gitpod/Codespaces
+  // just work without an env var.
+  let origin: string;
+  if (process.env.NODE_ENV === "production") {
+    origin = baseURL;
+  } else {
+    const hdrs = await headers();
+    const host = hdrs.get("host");
+    const proto = hdrs.get("x-forwarded-proto") ?? (host?.includes("localhost") ? "http" : "https");
+    origin = host ? `${proto}://${host}` : baseURL;
+  }
   const safeNext =
     nextParam && nextParam.startsWith("/portal") && !nextParam.includes("..") ? nextParam : "/portal/dashboard";
   return `${origin}/portal/auth/callback?next=${encodeURIComponent(safeNext)}`;

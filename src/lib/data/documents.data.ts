@@ -53,12 +53,14 @@ export async function listAllUserDocuments(limit = 100): Promise<DocumentWithReq
     return [];
   }
   return (data ?? []).map((row) => {
-    const parent = (row as unknown as { requests: { title: string; status: string } | null }).requests;
+    const { requests: parent, ...doc } = row as typeof row & {
+      requests: { title: string; status: string } | null;
+    };
     return {
-      ...(row as DocumentRow),
+      ...doc,
       request_title: parent?.title ?? null,
       request_status: parent?.status ?? null,
-    };
+    } as DocumentWithRequest;
   });
 }
 

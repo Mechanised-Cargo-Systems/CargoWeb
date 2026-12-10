@@ -329,6 +329,12 @@ export async function deleteMyAccount(formData: FormData): Promise<ActionResult<
 
   // Burn the session on this device too, then drop the user at the sign-in
   // landing so they see the portal "sign in or sign up" state cleanly.
-  await supabase.auth.signOut();
+  // Wrapped in try/catch so a transient auth-endpoint failure can't prevent
+  // the redirect — the account is already gone; the cookie expires on its own.
+  try {
+    await supabase.auth.signOut();
+  } catch (error) {
+    console.error("[settings.deleteMyAccount] signOut after delete:", error);
+  }
   redirect("/portal?error=account_deleted");
 }

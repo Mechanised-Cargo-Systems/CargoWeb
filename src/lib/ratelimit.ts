@@ -109,7 +109,15 @@ export interface RateLimitSpec {
 }
 
 export async function rateLimit(spec: RateLimitSpec, identifier: string): Promise<LimitResult> {
-  const limiter = getLimiter(spec.bucket, spec.limit, spec.window);
+  let limiter: Ratelimit | null;
+  try {
+    limiter = getLimiter(spec.bucket, spec.limit, spec.window);
+  } catch (error) {
+    // getLimiter → new Ratelimit() can throw if the Redis client or its
+    // config is in a bad state. Never let that crash the calling action.
+    warnUnreachable(error);
+    return { success: true, reset: 0 };
+  }
   if (!limiter) {
     warnOnce();
     return { success: true, reset: 0 };
@@ -123,7 +131,7 @@ export async function rateLimit(spec: RateLimitSpec, identifier: string): Promis
       limiter.limit(identifier),
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error("ratelimit timeout")), 1000)),
     ]);
-    if (!result.success) recordHit(spec.bucket, identifier);
+    if (!result.success) await recordHit(spec.bucket, identifier);
     return { success: result.success, reset: result.reset };
   } catch (error) {
     // Credentials present but the call failed or timed out — never let a rate
@@ -190,11 +198,13 @@ export const KNOWN_RATE_LIMIT_BUCKETS = [
   "consent-write",
 ] as const;
 
-function recordHit(bucket: string, identifier: string): void {
+async function recordHit(bucket: string, identifier: string): Promise<void> {
   if (!redis) return;
-  void redis
-    .set(`admin:limited:${bucket}:${identifier}`, Date.now(), { ex: ADMIN_VISIBILITY_TTL_SECONDS })
-    .catch((err) => console.warn("[ratelimit.recordHit]", err));
+  try {
+    await redis.set(`admin:limited:${bucket}:${identifier}`, Date.now(), { ex: ADMIN_VISIBILITY_TTL_SECONDS });
+  } catch (err) {
+    console.warn("[ratelimit.recordHit]", err);
+  }
 }
 
 type KnownBucket = (typeof KNOWN_RATE_LIMIT_BUCKETS)[number];
