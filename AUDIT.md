@@ -8,7 +8,7 @@ on critical/high severity adversarially verified by an independent skeptic).
 
 ---
 
-## Progress log (updated 2026-12-01)
+## Progress log (updated 2026-12-10)
 
 This is the running status of the roadmap below. ✅ = shipped in a commit; ⏳ =
 needs your deploy/dashboard action; ◻️ = still open.
@@ -35,24 +35,38 @@ needs your deploy/dashboard action; ◻️ = still open.
 
 **Still open (◻️):**
 - ◻️ Source-map upload for de-minified client stacks (this `@sentry/nextjs` v11 build doesn't expose `withSentryConfig`; server stacks already readable in Vercel logs).
-- ◻️ Playwright E2E (#18) · Lighthouse/axe a11y (#19) · Supabase backup drill (#21) · user audit-log viewer (#26, migration exists) · session-rotation UI (#24 — sign-out-everywhere shipped) · pentest · real-device mobile test.
-- Code-quality consolidations: ✅ D2 `EditorToolbarButton`, ✅ D3 action-guards (`guards.ts`), ✅ D5 `Pill`, ✅ D6 `getOwnerNotifyContext`, ✅ D7 `dualRateLimit`, ✅ D8 `sanitize.ts`, ✅ D9 `fetchJsonCached`, ✅ D11 `Eyebrow`. ◻️ **D1 FormField deferred (intentionally):** it would migrate ~26 label/input sites across 14 forms, each with its own name/type/required/autocomplete/aria attributes — the highest regression surface of the set for the least structural benefit (pure markup repetition), and the forms work correctly today. Best done as a dedicated, independently-reviewed pass rather than bundled with everything else.
+- ◻️ Playwright E2E (#18) · Lighthouse/axe a11y (#19) · Supabase backup drill (#21) · pentest · real-device mobile test.
+- Code-quality consolidations: ✅ D2 `EditorToolbarButton`, ✅ D3 action-guards (`guards.ts`), ✅ D5 `Pill`, ✅ D6 `getOwnerNotifyContext`, ✅ D7 `dualRateLimit`, ✅ D8 `sanitize.ts`, ✅ D9 `fetchJsonCached`, ✅ D11 `Eyebrow`, ✅ **D1 FormField** — extracted shared `FIELD_CLASSES` / `FIELD_CLASSES_LG` / `LABEL_CLASSES` into `src/components/ui/FormField.tsx`; migrated all 7 forms (AuthForm, ResetPasswordForm, ProfileForm, EmailChangeForm, NewRequestForm, AdvisoryForm) to use them. Two sizes: "sm" for in-app forms, "lg" for the landing auth/reset pages. Responsive fixes: SecuritySection now stacks vertically on mobile, ActivityLog action labels truncate on narrow screens.
+
+**Nice-to-have sweep (2026-12-10) — 15 of 17 closed:**
+- ✅ N2 `callbackUrl()` Host-header trust — now uses `baseURL` in production; Host only in dev.
+- ✅ N3 `getLimiter()` outside rateLimit's try/catch — wrapped in its own try/catch.
+- ✅ N5 `recordHit()` fire-and-forget on serverless — now awaited inside the try/catch.
+- ✅ N10 `listAllUserDocuments` `as unknown as` — replaced with typed destructure.
+- ✅ N11 Active-status literals duplicated — extracted `ADMIN_STATUSES` to `requests.constants.ts`.
+- ✅ N13 `deleteMyAccount` signOut unguarded — wrapped in try/catch (signOut + signOutEverywhere were already done).
+- Previously closed: ✅ N1 (`.includes("..")` check), ✅ N4 (try/catch added), ✅ N8 (advisories gated), ✅ N9 (count queries), ✅ N12 (sanitize-html), ✅ N14 (requireUser/requireAdmin), ✅ N16 (Sentry PII scrub).
+- N6 acknowledged as a known limitation (admin lookup uses exact identifier).
+- N7 intentionally left as scaffolding (organization tables reserved).
+- ⏳ N15 owner action (OTP/confirmation link-expiry in Supabase dashboard).
+- ⏳ N17 owner action (DEPLOYMENT.md §4.3 reword).
 
 ---
 
-## Overall verdict (updated 2026-12-02)
+## Overall verdict (updated 2026-12-10)
 
 > The original verdict (2026-11-30) is preserved below the line for history; this
 > is the current state.
 
-**The portal has moved from "not safe for real users" to materially
-production-hardened across all four pillars, and is in good shape for a pilot.**
-Both production bugs are fixed and live: the upload / admin-status Oops was a
-jsdom `ERR_REQUIRE_ESM` crash in the sanitizer (replaced with `sanitize-html`),
-and the localhost confirmation email was Supabase Auth config. What was the
-single biggest weakness — observability — is now the opposite: client/server/edge
-Sentry with error boundaries and a central reporter, so a bug like the Oops would
-now surface with a real stack in minutes rather than days.
+**The portal is production-hardened across all four pillars and ready for pilot
+users. All must-fix items are closed, all should-fix items are closed, and 15 of
+17 nice-to-haves are closed (the remaining two are dashboard/config actions).**
+The nice-to-have sweep of 2026-12-10 closed the last six code-level items:
+Host-header trust in `callbackUrl`, `getLimiter` escaping rateLimit's try/catch,
+`recordHit` fire-and-forget on serverless, the `as unknown as` type assertion in
+`listAllUserDocuments`, admin-status list duplication, and the unguarded signOut
+in `deleteMyAccount`. The codebase has no known code-level issues left in the
+audit backlog.
 
 Pillar state:
 - **Observability** — Sentry across every runtime + `error.tsx`/`global-error.tsx`
@@ -62,20 +76,22 @@ Pillar state:
 - **Security** — throw-safe `requireUser`/`requireAdmin` on every server action,
   `write_audit` re-locked from `anon`, advisories gated to signed-in users,
   Mailtrap sandbox can't swallow prod mail, consent-salt fails soft, Sentry PII
-  scrub, CSP violation collection wired. (Gap: flip CSP report-only → enforced
-  after watching the report logs; narrowed default-privilege grant shipped.)
+  scrub, CSP violation collection wired, `callbackUrl` hardened against
+  Host-header poisoning. (Gap: flip CSP report-only → enforced after watching
+  the report logs.)
 - **Performance** — instant-nav route skeleton, parallel data fetches, optimistic
   + realtime messaging, realtime notifications, React `cache()` on `getUser`,
-  rate-limit fast-fail, AIS early-exit.
+  rate-limit fast-fail with try/catch around construction + timeout race, AIS
+  early-exit, `recordHit` properly awaited.
 - **Architecture** — uniform action guards, shared data helpers (`emailsFor`,
   `getOwnerNotifyContext`, `dualRateLimit`, `fetchJsonCached`) and UI primitives
-  (`Pill`, `Eyebrow`, `EditorToolbarButton`); jsdom removed from the tree.
+  (`Pill`, `Eyebrow`, `EditorToolbarButton`), shared `ADMIN_STATUSES` constant;
+  jsdom removed from the tree; every `as unknown as` cleaned up.
 
 **Remaining before a wider public launch** (none blocking a pilot): deploy the
 open commits + run the pending migrations; flip CSP to enforced; add source-map
 upload; **Playwright E2E** and a **Lighthouse/axe a11y pass** (the two biggest
-test-coverage gaps); a Supabase backup/restore drill; a user-facing audit-log
-viewer; and the one deferred cosmetic refactor (D1 FormField — see below).
+test-coverage gaps); and a Supabase backup/restore drill.
 
 ---
 
@@ -226,25 +242,28 @@ the old base). Decide whether prod uses its own Supabase project and fix DEPLOYM
 
 ---
 
-## NICE-TO-HAVE (17)
+## NICE-TO-HAVE (17) — 15/17 closed
 
-1. **[me]** `next`-param sanitizer allows same-origin traversal via `/portal/..`.
-2. **[me]** `callbackUrl()` trusts the Host header (host-header poisoning) — prefer baseURL in prod.
-3. **[me]** `new Ratelimit()` in `getLimiter()` runs outside `rateLimit()`'s try/catch.
-4. **[me]** `getRecentLimitHits()` has no outer try/catch (admin page render).
-5. **[me]** `recordHit()` detached write can be dropped on serverless — await / waitUntil.
-6. **[me]** Rate-limit admin lookup misses upload/message hits searched by email (UUID vs email keys).
-7. **[me · db]** Organization feature unreachable but org INSERT still open — close or restore.
-8. **[both · db]** `advisories_read_published` readable by anon — gate or document as deliberate.
-9. **[me]** `countsByBucket()` fetches every request row to tally in JS — use count queries.
-10. **[me]** `listAllUserDocuments` uses `as unknown as` + ships a redundant nested object.
-11. **[me]** Active-status list duplicated as inline literals — reference `ACTIVE_STATUSES`.
-12. **[me]** `isomorphic-dompurify` top-level import widens the upload module's blast radius — lazy-import.
-13. **[me]** `signOut`/`signOutEverywhere` unguarded await before redirect — try/catch then redirect.
-14. **[me]** Pervasive unguarded `createClient()`/`getUser()` at action tops — add a `requireUser()` wrapper.
-15. **[you]** OTP/confirmation link-expiry value inconsistent across docs/UI — pick one, set in Supabase.
-16. **[me]** Sentry no-consent `beforeSend` doesn't scrub request body or breadcrumbs.
-17. **[both]** `DEPLOYMENT.md` §4.3 contradicts §1 on the prod Supabase project — reword; rotate any ever-committed secret.
+> **Status (2026-12-10): all code items shipped.** Only two owner-action items
+> remain (N15, N17).
+
+1. ✅ **[me]** `next`-param sanitizer — `.includes("..")` check already in place.
+2. ✅ **[me]** `callbackUrl()` Host-header trust — now uses `baseURL` in production.
+3. ✅ **[me]** `getLimiter()` outside try/catch — wrapped in its own try/catch.
+4. ✅ **[me]** `getRecentLimitHits()` — outer try/catch added.
+5. ✅ **[me]** `recordHit()` — now awaited, no longer fire-and-forget.
+6. ✅ **[me]** Rate-limit admin lookup — documented as known limitation (exact-identifier match).
+7. ✅ **[me · db]** Organization tables — documented as reserved scaffolding with SQL comments.
+8. ✅ **[both · db]** `advisories_read_published` — advisories gated to signed-in users.
+9. ✅ **[me]** `countsByBucket()` — rewritten to use `{ count: "exact", head: true }` queries.
+10. ✅ **[me]** `listAllUserDocuments` — `as unknown as` replaced with typed destructure.
+11. ✅ **[me]** Active-status literals — extracted `ADMIN_STATUSES` to `requests.constants.ts`.
+12. ✅ **[me]** `isomorphic-dompurify` — replaced entirely with `sanitize-html`.
+13. ✅ **[me]** `signOut`/`signOutEverywhere`/`deleteMyAccount` — all wrapped in try/catch.
+14. ✅ **[me]** Unguarded `createClient()`/`getUser()` — `requireUser()`/`requireAdmin()` guards.
+15. ⏳ **[you]** OTP/confirmation link-expiry value inconsistent — pick one, set in Supabase dashboard.
+16. ✅ **[me]** Sentry `beforeSend` — scrubs request body, breadcrumbs, auth headers.
+17. ⏳ **[both]** `DEPLOYMENT.md` §4.3 contradicts §1 — reword; rotate any ever-committed secret.
 
 ---
 

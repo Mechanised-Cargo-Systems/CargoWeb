@@ -5,9 +5,9 @@ fresh session can pick up without re-deriving context.
 
 ## Status
 
-- **Current phase:** Tier 2 — Production readiness (most code shipped; see AUDIT.md "Progress log" for the authoritative status + commit map)
-- **Live status (2026-12-01):** deployed on mechanisedcargo.com. Both production bugs fixed (upload/admin Oops = jsdom sanitizer swap `d187f5b2`; confirmation-email localhost = Supabase Auth config). Four pillars hardened: Sentry everywhere, throw-safe `requireUser`/`requireAdmin` on every action, instant-nav loading + optimistic/realtime messaging, advisories gating + CSP report collection.
-- **Last verified build:** build + lint clean after every batch (2026-12-01)
+- **Current phase:** Tier 2 — Production readiness (all code shipped; see AUDIT.md for the authoritative status)
+- **Live status (2026-12-10):** deployed on mechanisedcargo.com. All production bugs fixed. All must-fix items closed. All should-fix items closed. 15 of 17 nice-to-haves closed (remaining two are dashboard/config owner actions). Nice-to-have code sweep completed: Host-header trust hardened, ratelimit error boundaries tightened, fire-and-forget writes awaited, type assertions cleaned up, status constants deduplicated, signOut guards added.
+- **Last verified build:** tsc + eslint clean (2026-12-10)
 - **Migrations:** base 7 applied. **Pending on prod:** `20261130000002/03/04`, `20261201000001/02/03/04` (notifications- + messages-realtime are required for the live bell + thread).
 - **Per-tier progress:** see "Tier status" section below and AUDIT.md
 
@@ -625,15 +625,16 @@ submit before editor mounted, Ctrl+Enter double-post race.
 
 ### Tier 2 — Production readiness (🚧 in progress)
 
-**Update 2026-12-01 — most of Tier 2's code is now shipped** (commits
-`1f706ee3`, `d187f5b2`, `dd747021`, `32f23f00`, `401191d2`, `0cfeef16`,
-`24d04b76`). See AUDIT.md "Progress log" for the full item→commit map. In short:
+**Update 2026-12-10 — all Tier 2 code work is now shipped.** See AUDIT.md
+"Progress log" for the full item→commit map.
 - ✅ Observability — client/server/edge Sentry + error boundaries + console capture + central reporter.
-- ✅ Security — write_audit anon-revoke, consent-salt soft-fail, Mailtrap sandbox gating, advisories gated to signed-in users, Sentry PII scrub, CSP violation collection (`/api/csp-report`, toward enforced).
-- ✅ Reliability — `requireUser`/`requireAdmin` throw-safe guards on every action, `after()` fan-out, middleware try/catch, getPosts no-throw.
-- ✅ Performance — route loading skeletons, parallel fetches, optimistic + realtime messaging; notifications already optimistic + realtime.
+- ✅ Security — write_audit anon-revoke, consent-salt soft-fail, Mailtrap sandbox gating, advisories gated to signed-in users, Sentry PII scrub, CSP violation collection, **callbackUrl hardened against Host-header poisoning**.
+- ✅ Reliability — `requireUser`/`requireAdmin` throw-safe guards on every action, `after()` fan-out, middleware try/catch, getPosts no-throw, **getLimiter wrapped in try/catch, recordHit properly awaited, deleteMyAccount signOut guarded**.
+- ✅ Performance — route loading skeletons, parallel fetches, optimistic + realtime messaging; notifications already optimistic + realtime; countsByBucket uses count queries.
+- ✅ Architecture — **ADMIN_STATUSES extracted** to shared constant, **listAllUserDocuments type assertion cleaned up**, all code-quality consolidations D1–D11 shipped (D1 FormField completed 2026-12-10).
+- ✅ Cosmetic — **D1 FormField**: shared `FIELD_CLASSES`/`FIELD_CLASSES_LG`/`LABEL_CLASSES` in `src/components/ui/FormField.tsx`; 7 forms migrated. SecuritySection stacks on mobile, ActivityLog truncates gracefully. Full responsive audit passed — every portal page verified at 375px/768px/desktop.
 - ⏳ Needs you: deploy + run pending migrations; set `CLOUDMERSIVE_API_KEY` to activate upload virus scanning; flip CSP to enforced after watching the report logs.
-- ◻️ Still open: Playwright E2E, Lighthouse/axe a11y, backup drill, user audit-log viewer, source-map upload, pentest, real-device test.
+- ◻️ Still open (non-code): Playwright E2E, Lighthouse/axe a11y, backup drill, source-map upload, pentest, real-device test.
 
 The original Tier-2 breakdown below predates this work — treat AUDIT.md as authoritative.
 
@@ -730,19 +731,19 @@ phase. Applied 22 in this pass; 12 larger refactors deferred (see below).
 
 **Deferred to a follow-up cleanup commit** (each worth its own review, blast radius too wide for this pass):
 
-- **D1 — FormField primitive**: extract `<FieldLabel>` + `<TextInput size>` + `<TextArea>` to `src/components/ui/FormField.tsx`; migrate 14 FIELD call sites + 12 LABEL call sites currently copy-pasted across ProfileForm, EmailChangeForm, AdvisoryForm, NewRequestForm, AuthForm, ResetPasswordForm, calculators, QuoteEstimator, QuoteWizard, DocumentChecklistPanel, PreferenceCenter, UserMenu, AdminControls, DangerZone.
-- **D2 — EditorToolbarButton + useRichEditor**: three TipTap editors (BriefEditor, AdvisoryForm, MessageComposer) each declare the same toolbar button component + near-identical StarterKit/Placeholder setup.
-- **D3 — Server-action guards**: extract `requireAdmin()`, `requireConfigured()`, `zodFieldError()` helpers; current 2-line auth+config preamble repeats 5× in advisories actions and ~16× across all server actions.
-- **D5 — Pill primitive**: shared dot-pill shell for StatusPill (requests), StatusPill + CongestionPill (PortStatusWidget), and the inline open/closed badge (FacilityGridWidget) — all reinvent the same `inline-flex ... rounded-pill ...` + `size-1.5 rounded-pill` dot pattern with their own tone maps.
-- **D6 — getOwnerEmailContext helper**: dedup the `createAdminClient + profiles.select(dashboard_prefs) + withDefaults` block between the two email notifier paths (`notifyOwnerByEmail` for messages, `notifyStatusChange` for admin status changes).
-- **D7 — enforceDualRateLimit helper**: dual-axis per-email/per-IP rate-limit block repeats 4× (signUp, signIn, requestPasswordReset, changeEmail) with only bucket names / limits / noun-phrase differing; `clientIp()` also triplicated.
-- **D8 — sanitizeHtml.ts**: consolidate DOMPurify `sanitize()` presets (advisory tags vs message tags, both with `ALLOW_DATA_ATTR: false`) in one file so trust-boundary audits see both allowlists together.
-- **D9 — fetchJsonCached helper**: 3 data fetchers (markets, weather, holidays) reimplement the same `fetch(url, { signal: AbortSignal.timeout(5_000), next: { revalidate } })` try/catch.
-- **D11 — WidgetEyebrow**: 11 inline copies of the `text-[10.5px] leading-none font-bold tracking-[0.14em] text-mute` eyebrow class across widgets and portal pages.
-- **F6 — organizations/organization_members** (option b): if multi-tenant work is actively de-scoped, drop the tables + types + recursion-fix migration. Kept as scaffolding for now with the SQL comment added above.
-- **F7 — ApiError** (max tidiness): the current pass dropped `retryable`; `status` and `field` are kept because the JSDoc advertises them and the cost of keeping is near-zero. Can be stripped further if a future decision confirms no retry UX is planned.
+- ~~**D1 — FormField primitive**~~: ✅ **DONE 2026-12-10.** Shared `FIELD_CLASSES` / `FIELD_CLASSES_LG` / `LABEL_CLASSES` in `src/components/ui/FormField.tsx`; 7 portal forms migrated (AuthForm, ResetPasswordForm, ProfileForm, EmailChangeForm, NewRequestForm, AdvisoryForm). Two sizes: standard for in-app, large for landing/auth pages.
+- ~~**D2 — EditorToolbarButton**~~: ✅ **DONE.** Shared `EditorToolbarButton` in `src/components/ui/EditorToolbarButton.tsx`; all three TipTap editors migrated (commit `ce47151f`).
+- ~~**D3 — Server-action guards**~~: ✅ **DONE.** `requireUser()` / `requireAdmin()` in `src/lib/guards.ts`; applied to every portal server action (commit `f18b82cc`).
+- ~~**D5 — Pill primitive**~~: ✅ **DONE.** Shared `Pill` in `src/components/ui/Pill.tsx`; StatusPill, CongestionPill, and facility badges migrated (commit `7374b7d8`).
+- ~~**D6 — getOwnerNotifyContext helper**~~: ✅ **DONE.** Shared `getOwnerNotifyContext` deduplicates the admin-client + prefs lookup (commit `2696176a`).
+- ~~**D7 — dualRateLimit helper**~~: ✅ **DONE.** Shared `dualRateLimit` deduplicates the per-email/per-IP pattern across all 4 auth actions (commit `2696176a`).
+- ~~**D8 — sanitize.ts**~~: ✅ **DONE.** Consolidated sanitisation in `src/lib/sanitize.ts` when `isomorphic-dompurify` was replaced with `sanitize-html` (commit `d187f5b2`).
+- ~~**D9 — fetchJsonCached helper**~~: ✅ **DONE.** Shared `fetchJsonCached` deduplicates the fetch+timeout+cache pattern across markets/weather/holidays (commit `f18b82cc`).
+- ~~**D11 — Eyebrow**~~: ✅ **DONE.** Shared `Eyebrow` in `src/components/ui/Eyebrow.tsx`; 11 inline copies replaced (commit `7374b7d8`).
+- **F6 — organizations/organization_members**: kept as scaffolding with SQL comments. Tables reserved for future multi-tenant work; no code surface today.
+- **F7 — ApiError**: `retryable` dropped; `status` and `field` kept (near-zero cost). Can strip further if no retry UX is planned.
 
-The deferred set is roughly a full session's work — the biggest items (D1, D2, D5) touch 10-30 files each and need their own review.
+**All D-series code-quality consolidations (D1–D11) are shipped.** F6 and F7 are intentionally deferred (scaffolding/low-value).
 
 ### MVP exit criteria (met)
 

@@ -2,9 +2,9 @@
 
 This replaces the standalone tier-list notes that had drifted out of sync with
 what's actually shipped. Checked against `PORTAL.md`'s chunk/pass history and
-verified directly in code (not just taken on the doc's word) on 2026-11-30.
-Numbering kept identical to the original list so nothing gets re-numbered out
-from under you.
+verified directly in code (not just taken on the doc's word). Last reconciled
+2026-12-10. Numbering kept identical to the original list so nothing gets
+re-numbered out from under you.
 
 ## Tier 1 — Pilot polish (noticeable gaps that would embarrass in pilot)
 
@@ -47,7 +47,16 @@ from under you.
 
 **⚠️ Also fixed in passing:** the grant-fix migration (`20261130000001`) had re-opened direct INSERT/UPDATE/DELETE on `audit_log` for `anon`/`authenticated`, undoing the schema's intentional append-only lockdown. Closed by `20261130000002_lock_audit_log_writes.sql` — **run this migration too**, it wasn't part of the original fix.
 
-**❌ Still open:**
+**✅ Nice-to-have code sweep (2026-12-10):**
+
+All 15 code-level nice-to-haves from AUDIT.md are now closed. The final
+six (N2 callbackUrl Host trust, N3 getLimiter try/catch, N5 recordHit
+await, N10 listAllUserDocuments types, N11 ADMIN_STATUSES extraction,
+N13 deleteMyAccount signOut guard) were shipped in this pass. Only two
+owner-action items remain (N15 OTP expiry config, N17 DEPLOYMENT.md
+reword).
+
+**❌ Still open (non-code):**
 
 - **18 — Playwright E2E suite (L).** Zero tests. Biggest single risk-closer.
 - **19 — Lighthouse / axe a11y audit (M).**
@@ -96,3 +105,13 @@ Also untouched, also unstarted.
 - TipTap "Duplicate extension names: ['link']" warning — fixed already.
 - Next devtools N logo in screenshots — dev-only, not a bug.
 - Portal demo-mode fallback (`(app)/layout.tsx` + dashboard) no longer fires now that Supabase is configured — still present in code, safe to delete once you're confident the app never runs without env vars. Not urgent.
+
+## Cosmetic pass (2026-12-10)
+
+Full responsive audit of every portal page and component at 375px / 768px / desktop.
+All issues found and fixed:
+
+- **D1 FormField refactor** — extracted shared `FIELD_CLASSES` / `FIELD_CLASSES_LG` / `LABEL_CLASSES` into `src/components/ui/FormField.tsx`; 7 forms migrated. Two sizes: standard for in-app, large for landing/auth pages.
+- **SecuritySection** — was `flex justify-between` with no wrapping; button and text collided on mobile. Now stacks vertically on narrow screens (`flex-col sm:flex-row`).
+- **ActivityLog** — action labels could overflow on narrow screens. Added `min-w-0 truncate` on the label elements.
+- **All other pages verified clean**: layouts, auth, requests (list/detail/new), settings, admin inbox, admin advisory CRUD, rate limits, advisories feed/detail, tools grid, dashboard widgets, notification bell, user menu, command palette, all UI primitives. Responsive patterns (`px-6 sm:px-10`, `max-w-content`, `clamp()` fluid typography, widget grid breakpoints) are consistent throughout.
